@@ -588,6 +588,15 @@ export function ReaderView({
     );
   }, [handleSetFitMode]);
 
+  const handleToggleLineFocus = useCallback(() => {
+    if (viewModeRef.current !== 'single-page') {
+      handleSetViewMode('single-page');
+      lineReader.enable();
+      return;
+    }
+    lineReader.toggle();
+  }, [handleSetViewMode, lineReader]);
+
   const search = usePdfSearch(pdf, handleGoToPage);
 
   useReaderShortcuts({
@@ -665,7 +674,7 @@ export function ReaderView({
         onZoomOut={handleZoomOut}
         onSetFitMode={handleSetFitMode}
         onSetViewMode={handleSetViewMode}
-        onToggleLineFocus={lineReader.toggle}
+        onToggleLineFocus={handleToggleLineFocus}
         onToggleSearch={() =>
           search.isOpen ? search.closeSearch() : search.openSearch()
         }

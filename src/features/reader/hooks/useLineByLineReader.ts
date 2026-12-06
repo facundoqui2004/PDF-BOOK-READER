@@ -141,10 +141,10 @@ export function useLineByLineReader({
   }, []);
 
   const enable = useCallback(() => {
-    if (!isSinglePageMode || !pdf) return;
+    if (!pdf) return;
     pendingLandingRef.current = 'first';
     setEnabledForPdf(pdf);
-  }, [isSinglePageMode, pdf]);
+  }, [pdf]);
 
   const disable = useCallback(() => {
     setEnabledForPdf(null);

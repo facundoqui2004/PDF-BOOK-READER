@@ -7,6 +7,23 @@ import { TooltipProvider } from './components/ui/tooltip';
 import { GoogleDriveSyncProvider } from './features/sync/GoogleDriveSyncProvider';
 import './styles/globals.css';
 
+if ('serviceWorker' in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let refreshing = false;
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || refreshing) return;
+    refreshing = true;
+    window.location.reload();
+  });
+
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.getRegistration().then((reg) => {
+      void reg?.update();
+    });
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
