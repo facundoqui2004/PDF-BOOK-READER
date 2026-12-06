@@ -3,7 +3,14 @@ import { AlertCircle, ArrowLeft, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { documentsRepo } from '@/db/repositories/documents.repo';
-import type { FitMode, HighlightColor, HighlightRecord } from '@/db/types';
+import {
+  DEFAULT_READING_PROGRESS,
+  type FitMode,
+  type HighlightColor,
+  type HighlightRecord,
+  type ReadingProgress,
+  type ViewMode,
+} from '@/db/types';
 import type { SettingsTabId } from '@/features/settings/SettingsDialog';
 import { AnnotationsSidebar } from '@/features/annotations/components/AnnotationsSidebar';
 import { HighlightEditPopover } from '@/features/annotations/components/HighlightEditPopover';
@@ -17,19 +24,24 @@ import {
   type PopoverAnchor,
 } from '@/features/annotations/utils/selectionGeometry';
 import { TranslationPopover } from '@/features/translation/components/TranslationPopover';
+import { LineFocusOverlay } from './components/LineFocusOverlay';
 import type { PdfPageOverlayContext } from './components/PdfPage';
 import { ReaderToolbar } from './components/ReaderToolbar';
 import { SearchBar } from './components/SearchBar';
+import { SinglePagePdfViewer } from './components/SinglePagePdfViewer';
 import {
   VirtualizedPdfViewer,
   type ScrollSnapshot,
   type VirtualizedPdfViewerHandle,
 } from './components/VirtualizedPdfViewer';
+import type { PageBaseSize } from './engine/pdfEngine';
+import { useLineByLineReader } from './hooks/useLineByLineReader';
 import { usePdfDocument } from './hooks/usePdfDocument';
 import { usePdfSearch } from './hooks/usePdfSearch';
 import { useReaderShortcuts } from './hooks/useReaderShortcuts';
 
 const MIN_ZOOM = 0.5;
+const MIN_FIT_ZOOM = 0.3;
 const MAX_ZOOM = 3.0;
 const ZOOM_STEP = 0.15;
 
@@ -78,6 +90,10 @@ export function ReaderView({
   );
   const [customZoom, setCustomZoom] = useState<number | null>(null);
   const [fitModeOverride, setFitModeOverride] = useState<FitMode | null>(null);
+  const [viewModeOverride, setViewModeOverride] = useState<ViewMode | null>(
+    null,
+  );
+  const [pageSizeVersion, setPageSizeVersion] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [focusedHighlightId, setFocusedHighlightId] = useState<string | null>(
     null,
@@ -105,32 +121,61 @@ export function ReaderView({
 
   const currentPage =
     currentPageOverride ?? record?.progress.currentPage ?? 1;
+  const viewMode: ViewMode =
+    viewModeOverride ?? record?.progress.viewMode ?? 'continuous';
   const fitMode: FitMode =
-    fitModeOverride ?? record?.progress.fitMode ?? 'page-width';
+    fitModeOverride ??
+    record?.progress.fitMode ??
+    (viewMode === 'single-page' ? 'page-fit' : 'page-width');
+
+  const handleReportPageSize = useCallback(
+    (pageNumber: number, size: PageBaseSize) => {
+      const changed = reportPageSize(pageNumber, size);
+      if (changed && pageNumber === currentPage) {
+        setPageSizeVersion((prev) => prev + 1);
+      }
+      return changed;
+    },
+    [reportPageSize, currentPage],
+  );
 
   const effectiveZoom = useMemo(() => {
+    void pageSizeVersion;
     const savedZoom = customZoom ?? record?.progress.zoom ?? 1.15;
     if (containerRect.width === 0 || !pdf) return savedZoom;
 
+    const targetPageSize =
+      viewMode === 'single-page' ? getPageSize(currentPage) : defaultPageSize;
+
     if (fitMode === 'page-width') {
-      const availableWidth = Math.max(320, containerRect.width - 64);
+      const horizontalPad =
+        viewMode === 'single-page' && containerRect.width >= 640 ? 112 : 64;
+      const availableWidth = Math.max(
+        280,
+        containerRect.width - horizontalPad,
+      );
       const next = Math.min(
         MAX_ZOOM,
-        Math.max(MIN_ZOOM, availableWidth / defaultPageSize.width),
+        Math.max(MIN_ZOOM, availableWidth / targetPageSize.width),
       );
       return Number(next.toFixed(3));
     }
 
     if (fitMode === 'page-fit') {
-      const availableWidth = Math.max(320, containerRect.width - 64);
-      const availableHeight = Math.max(320, containerRect.height - 56);
+      const horizontalPad =
+        viewMode === 'single-page' && containerRect.width >= 640 ? 112 : 48;
+      const availableWidth = Math.max(
+        260,
+        containerRect.width - horizontalPad,
+      );
+      const availableHeight = Math.max(260, containerRect.height - 48);
       const next = Math.min(
         MAX_ZOOM,
         Math.max(
-          MIN_ZOOM,
+          MIN_FIT_ZOOM,
           Math.min(
-            availableWidth / defaultPageSize.width,
-            availableHeight / defaultPageSize.height,
+            availableWidth / targetPageSize.width,
+            availableHeight / targetPageSize.height,
           ),
         ),
       );
@@ -139,11 +184,15 @@ export function ReaderView({
 
     return savedZoom;
   }, [
+    pageSizeVersion,
     customZoom,
     record?.progress.zoom,
     containerRect,
     pdf,
     fitMode,
+    viewMode,
+    currentPage,
+    getPageSize,
     defaultPageSize,
   ]);
 
@@ -151,11 +200,17 @@ export function ReaderView({
   const focusTimerRef = useRef<number | null>(null);
   const zoomRef = useRef(effectiveZoom);
   const fitModeRef = useRef(fitMode);
+  const viewModeRef = useRef<ViewMode>(viewMode);
+  const previousContinuousFitModeRef = useRef<FitMode>('page-width');
 
   useEffect(() => {
     zoomRef.current = effectiveZoom;
     fitModeRef.current = fitMode;
-  }, [effectiveZoom, fitMode]);
+    viewModeRef.current = viewMode;
+    if (viewMode === 'continuous') {
+      previousContinuousFitModeRef.current = fitMode;
+    }
+  }, [effectiveZoom, fitMode, viewMode]);
 
   useEffect(() => {
     return () => {
@@ -213,6 +268,7 @@ export function ReaderView({
         percentage: snapshot.percentage,
         zoom: zoomRef.current,
         fitMode: fitModeRef.current,
+        viewMode: viewModeRef.current,
       });
     },
     [documentId],
@@ -249,25 +305,50 @@ export function ReaderView({
     [documentId],
   );
 
-  const handleGoToPage = useCallback((page: number) => {
-    viewerRef.current?.scrollToPage(page, 0);
-    setCurrentPageOverride(page);
-  }, []);
+  const handleGoToPage = useCallback(
+    (page: number) => {
+      const total = pdf?.numPages ?? record?.pageCount ?? 1;
+      const clamped = Math.min(total, Math.max(1, page));
+      if (viewModeRef.current === 'continuous') {
+        viewerRef.current?.scrollToPage(clamped, 0);
+      }
+      setCurrentPageOverride(clamped);
+    },
+    [pdf?.numPages, record?.pageCount],
+  );
 
-  const handleNavigateToHighlight = useCallback((highlight: HighlightRecord) => {
-    const firstY = highlight.rects[0]?.y ?? 0;
-    const targetRatio = Math.max(0, firstY - 0.14);
-    viewerRef.current?.scrollToPage(highlight.pageNumber, targetRatio);
-    setCurrentPageOverride(highlight.pageNumber);
-    setFocusedHighlightId(highlight.id);
+  const lineReader = useLineByLineReader({
+    pdf,
+    currentPage,
+    pageCount: pdf?.numPages ?? record?.pageCount ?? 1,
+    isSinglePageMode: viewMode === 'single-page',
+    onGoToPage: handleGoToPage,
+  });
 
-    if (focusTimerRef.current !== null) {
-      window.clearTimeout(focusTimerRef.current);
-    }
-    focusTimerRef.current = window.setTimeout(() => {
-      setFocusedHighlightId(null);
-    }, 2400);
-  }, []);
+  const handleNavigateToHighlight = useCallback(
+    (highlight: HighlightRecord) => {
+      const firstY = highlight.rects[0]?.y ?? 0;
+      const targetRatio = Math.max(0, firstY - 0.14);
+      if (lineReader.enabled) {
+        if (highlight.pageNumber === currentPage) {
+          lineReader.focusLineAtY(firstY);
+        } else {
+          lineReader.setPendingLanding({ normalizedY: firstY });
+        }
+      }
+      viewerRef.current?.scrollToPage(highlight.pageNumber, targetRatio);
+      setCurrentPageOverride(highlight.pageNumber);
+      setFocusedHighlightId(highlight.id);
+
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+      }
+      focusTimerRef.current = window.setTimeout(() => {
+        setFocusedHighlightId(null);
+      }, 2400);
+    },
+    [lineReader, currentPage],
+  );
 
   const handleCreateHighlight = useCallback(
     async (color: HighlightColor, note?: string) => {
@@ -359,20 +440,26 @@ export function ReaderView({
       const pageNumber = Number.parseInt(pageEl.dataset.pageNumber ?? '', 10);
       if (Number.isNaN(pageNumber)) return;
 
-      const pageHighlights = highlightsByPage.get(pageNumber);
-      if (!pageHighlights || pageHighlights.length === 0) return;
-
       const pageRect = pageEl.getBoundingClientRect();
       if (pageRect.width <= 0 || pageRect.height <= 0) return;
 
       const nx = (e.clientX - pageRect.left) / pageRect.width;
       const ny = (e.clientY - pageRect.top) / pageRect.height;
 
-      const hit = [...pageHighlights]
-        .reverse()
-        .find((h) => pointHitsNormalizedRects(nx, ny, h.rects));
+      const pageHighlights = highlightsByPage.get(pageNumber);
+      const hit =
+        pageHighlights && pageHighlights.length > 0
+          ? [...pageHighlights]
+              .reverse()
+              .find((h) => pointHitsNormalizedRects(nx, ny, h.rects))
+          : undefined;
 
-      if (!hit) return;
+      if (!hit) {
+        if (lineReader.enabled && pageNumber === currentPage) {
+          lineReader.focusLineAtY(ny);
+        }
+        return;
+      }
 
       const firstRect = hit.rects[0];
       const anchorTop = firstRect
@@ -392,21 +479,42 @@ export function ReaderView({
         },
       });
     },
-    [highlightsByPage],
+    [highlightsByPage, lineReader, currentPage],
   );
 
   const renderPageOverlay = useCallback(
     (ctx: PdfPageOverlayContext) => {
       const pageHighlights = highlightsByPage.get(ctx.pageNumber);
-      if (!pageHighlights || pageHighlights.length === 0) return null;
+      const showLineFocus =
+        lineReader.enabled &&
+        lineReader.activeLine !== null &&
+        ctx.pageNumber === currentPage;
+
+      if ((!pageHighlights || pageHighlights.length === 0) && !showLineFocus) {
+        return null;
+      }
+
       return (
-        <HighlightOverlay
-          highlights={pageHighlights}
-          focusedHighlightId={focusedHighlightId}
-        />
+        <>
+          {pageHighlights && pageHighlights.length > 0 && (
+            <HighlightOverlay
+              highlights={pageHighlights}
+              focusedHighlightId={focusedHighlightId}
+            />
+          )}
+          {showLineFocus && lineReader.activeLine && (
+            <LineFocusOverlay line={lineReader.activeLine} />
+          )}
+        </>
       );
     },
-    [highlightsByPage, focusedHighlightId],
+    [
+      highlightsByPage,
+      focusedHighlightId,
+      lineReader.enabled,
+      lineReader.activeLine,
+      currentPage,
+    ],
   );
 
   const editingHighlight = useMemo(() => {
@@ -419,6 +527,7 @@ export function ReaderView({
       MAX_ZOOM,
       Number((zoomRef.current + ZOOM_STEP).toFixed(2)),
     );
+    fitModeRef.current = 'custom';
     setFitModeOverride('custom');
     setCustomZoom(next);
     saveZoomChange(next, 'custom');
@@ -429,6 +538,7 @@ export function ReaderView({
       MIN_ZOOM,
       Number((zoomRef.current - ZOOM_STEP).toFixed(2)),
     );
+    fitModeRef.current = 'custom';
     setFitModeOverride('custom');
     setCustomZoom(next);
     saveZoomChange(next, 'custom');
@@ -436,14 +546,46 @@ export function ReaderView({
 
   const handleSetFitMode = useCallback(
     (mode: FitMode) => {
+      fitModeRef.current = mode;
       setFitModeOverride(mode);
       saveZoomChange(zoomRef.current, mode);
     },
     [saveZoomChange],
   );
 
+  const handleSetViewMode = useCallback(
+    (nextMode: ViewMode) => {
+      if (nextMode === viewModeRef.current) return;
+
+      const nextFitMode: FitMode =
+        nextMode === 'single-page'
+          ? 'page-fit'
+          : previousContinuousFitModeRef.current || 'page-width';
+
+      if (nextMode === 'single-page') {
+        previousContinuousFitModeRef.current = fitModeRef.current;
+      } else {
+        lineReader.disable();
+      }
+
+      viewModeRef.current = nextMode;
+      fitModeRef.current = nextFitMode;
+      setViewModeOverride(nextMode);
+      setFitModeOverride(nextFitMode);
+
+      void documentsRepo.updateProgress(documentId, {
+        viewMode: nextMode,
+        fitMode: nextFitMode,
+        currentPage,
+      });
+    },
+    [documentId, currentPage, lineReader],
+  );
+
   const handleResetZoom = useCallback(() => {
-    handleSetFitMode('page-width');
+    handleSetFitMode(
+      viewModeRef.current === 'single-page' ? 'page-fit' : 'page-width',
+    );
   }, [handleSetFitMode]);
 
   const search = usePdfSearch(pdf, handleGoToPage);
@@ -452,13 +594,44 @@ export function ReaderView({
     scrollContainerRef: stageWrapperRef,
     currentPage,
     pageCount: pdf?.numPages ?? 1,
+    viewMode,
+    lineFocusEnabled: lineReader.enabled,
+    hasActiveOverlay: Boolean(
+      activeHighlightEdit || activeTranslation || selection || search.isOpen,
+    ),
     onGoToPage: handleGoToPage,
     onZoomIn: handleZoomIn,
     onZoomOut: handleZoomOut,
     onResetZoom: handleResetZoom,
     onOpenSearch: search.openSearch,
     onScrollBy: (deltaY) => viewerRef.current?.scrollBy(deltaY),
+    onNextLine: lineReader.nextLine,
+    onPrevLine: lineReader.prevLine,
+    onFirstLine: lineReader.firstLine,
+    onLastLine: lineReader.lastLine,
+    onToggleLineFocus: lineReader.toggle,
+    onDisableLineFocus: lineReader.disable,
   });
+
+  const viewerInitialProgress = useMemo<ReadingProgress>(() => {
+    const base = record?.progress ?? DEFAULT_READING_PROGRESS;
+    return {
+      ...base,
+      currentPage,
+      scrollOffsetRatio:
+        currentPageOverride !== null ? 0 : base.scrollOffsetRatio,
+      zoom: effectiveZoom,
+      fitMode,
+      viewMode,
+    };
+  }, [
+    record?.progress,
+    currentPage,
+    currentPageOverride,
+    effectiveZoom,
+    fitMode,
+    viewMode,
+  ]);
 
   if (error) {
     return (
@@ -484,11 +657,15 @@ export function ReaderView({
         pageCount={pdf?.numPages ?? record?.pageCount ?? 1}
         zoom={effectiveZoom}
         fitMode={fitMode}
+        viewMode={viewMode}
+        lineFocusEnabled={lineReader.enabled}
         onBack={onBack}
         onGoToPage={handleGoToPage}
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
         onSetFitMode={handleSetFitMode}
+        onSetViewMode={handleSetViewMode}
+        onToggleLineFocus={lineReader.toggle}
         onToggleSearch={() =>
           search.isOpen ? search.closeSearch() : search.openSearch()
         }
@@ -513,14 +690,38 @@ export function ReaderView({
               <Loader2 className="size-6 animate-spin text-primary" />
               <span className="text-sm">Preparando documento...</span>
             </div>
+          ) : viewMode === 'single-page' ? (
+            <SinglePagePdfViewer
+              ref={viewerRef}
+              pdf={pdf}
+              currentPage={currentPage}
+              zoom={effectiveZoom}
+              getPageSize={getPageSize}
+              onReportPageSize={handleReportPageSize}
+              onProgressSnapshot={handleProgressSnapshot}
+              onGoToPage={handleGoToPage}
+              searchQuery={search.isOpen ? search.query : ''}
+              activeSearchMatch={search.isOpen ? search.activeMatch : null}
+              renderPageOverlay={renderPageOverlay}
+              lineFocus={{
+                enabled: lineReader.enabled,
+                activeLine: lineReader.activeLine,
+                activeLineIndex: lineReader.activeLineIndex,
+                lineCount: lineReader.lines.length,
+                isFallback: Boolean(lineReader.lines[0]?.isFallback),
+                onPrevLine: lineReader.prevLine,
+                onNextLine: lineReader.nextLine,
+                onDisable: lineReader.disable,
+              }}
+            />
           ) : (
             <VirtualizedPdfViewer
               ref={viewerRef}
               pdf={pdf}
               zoom={effectiveZoom}
-              initialProgress={record.progress}
+              initialProgress={viewerInitialProgress}
               getPageSize={getPageSize}
-              onReportPageSize={reportPageSize}
+              onReportPageSize={handleReportPageSize}
               onProgressSnapshot={handleProgressSnapshot}
               searchQuery={search.isOpen ? search.query : ''}
               activeSearchMatch={search.isOpen ? search.activeMatch : null}

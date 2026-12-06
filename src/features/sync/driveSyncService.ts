@@ -6,6 +6,7 @@ import type {
   HighlightRecord,
   ThemeMode,
   TranslationProviderId,
+  ViewMode,
 } from '@/db/types';
 import {
   deleteDriveFile,
@@ -25,6 +26,7 @@ interface SyncedPreferences {
   theme: ThemeMode;
   defaultZoom: number;
   defaultFitMode: FitMode;
+  defaultViewMode?: ViewMode;
   translationProvider: TranslationProviderId;
   sourceLang: string;
   targetLang: string;
@@ -320,6 +322,7 @@ export async function runGoogleDriveSync(
     theme: localSettings.theme,
     defaultZoom: localSettings.defaultZoom,
     defaultFitMode: localSettings.defaultFitMode,
+    defaultViewMode: localSettings.defaultViewMode,
     translationProvider: localSettings.translation.provider,
     sourceLang: localSettings.translation.sourceLang,
     targetLang: localSettings.translation.targetLang,
@@ -336,6 +339,9 @@ export async function runGoogleDriveSync(
       theme: remoteState.preferences.theme,
       defaultZoom: remoteState.preferences.defaultZoom,
       defaultFitMode: remoteState.preferences.defaultFitMode,
+      ...(remoteState.preferences.defaultViewMode
+        ? { defaultViewMode: remoteState.preferences.defaultViewMode }
+        : {}),
       translation: {
         provider: remoteState.preferences.translationProvider,
         sourceLang: remoteState.preferences.sourceLang,

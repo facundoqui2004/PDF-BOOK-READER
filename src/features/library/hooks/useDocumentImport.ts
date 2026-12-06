@@ -62,7 +62,11 @@ export function useDocumentImport() {
             blob: file,
             initialProgress: {
               zoom: settings.defaultZoom,
-              fitMode: settings.defaultFitMode,
+              fitMode:
+                settings.defaultViewMode === 'single-page'
+                  ? 'page-fit'
+                  : settings.defaultFitMode,
+              viewMode: settings.defaultViewMode,
             },
           });
           imported.push(doc);

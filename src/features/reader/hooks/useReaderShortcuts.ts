@@ -1,15 +1,25 @@
 import { useEffect, type RefObject } from 'react';
+import type { ViewMode } from '@/db/types';
 
 interface UseReaderShortcutsOptions {
   scrollContainerRef: RefObject<HTMLDivElement | null>;
   currentPage: number;
   pageCount: number;
+  viewMode: ViewMode;
+  lineFocusEnabled: boolean;
+  hasActiveOverlay?: boolean;
   onGoToPage: (page: number) => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onResetZoom: () => void;
   onOpenSearch: () => void;
   onScrollBy: (deltaY: number) => void;
+  onNextLine: () => void;
+  onPrevLine: () => void;
+  onFirstLine: () => void;
+  onLastLine: () => void;
+  onToggleLineFocus: () => void;
+  onDisableLineFocus: () => void;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -27,12 +37,21 @@ export function useReaderShortcuts({
   scrollContainerRef,
   currentPage,
   pageCount,
+  viewMode,
+  lineFocusEnabled,
+  hasActiveOverlay = false,
   onGoToPage,
   onZoomIn,
   onZoomOut,
   onResetZoom,
   onOpenSearch,
   onScrollBy,
+  onNextLine,
+  onPrevLine,
+  onFirstLine,
+  onLastLine,
+  onToggleLineFocus,
+  onDisableLineFocus,
 }: UseReaderShortcutsOptions) {
   // Keyboard shortcuts
   useEffect(() => {
@@ -65,6 +84,30 @@ export function useReaderShortcuts({
 
       if (isEditableTarget(e.target)) return;
 
+      // Single-page mode: press L to toggle line-by-line focus guide
+      if (
+        !mod &&
+        !e.altKey &&
+        viewMode === 'single-page' &&
+        e.key.toLowerCase() === 'l'
+      ) {
+        e.preventDefault();
+        onToggleLineFocus();
+        return;
+      }
+
+      // Exit line-by-line focus on Escape when no floating popover/search is open
+      if (
+        e.key === 'Escape' &&
+        viewMode === 'single-page' &&
+        lineFocusEnabled &&
+        !hasActiveOverlay
+      ) {
+        e.preventDefault();
+        onDisableLineFocus();
+        return;
+      }
+
       switch (e.key) {
         case 'ArrowRight':
         case 'PageDown':
@@ -82,11 +125,31 @@ export function useReaderShortcuts({
           break;
         case 'ArrowDown':
           e.preventDefault();
-          onScrollBy(120);
+          if (viewMode === 'single-page' && lineFocusEnabled) {
+            onNextLine();
+          } else {
+            onScrollBy(120);
+          }
           break;
         case 'ArrowUp':
           e.preventDefault();
-          onScrollBy(-120);
+          if (viewMode === 'single-page' && lineFocusEnabled) {
+            onPrevLine();
+          } else {
+            onScrollBy(-120);
+          }
+          break;
+        case 'Home':
+          if (viewMode === 'single-page' && lineFocusEnabled) {
+            e.preventDefault();
+            onFirstLine();
+          }
+          break;
+        case 'End':
+          if (viewMode === 'single-page' && lineFocusEnabled) {
+            e.preventDefault();
+            onLastLine();
+          }
           break;
       }
     };
@@ -96,12 +159,21 @@ export function useReaderShortcuts({
   }, [
     currentPage,
     pageCount,
+    viewMode,
+    lineFocusEnabled,
+    hasActiveOverlay,
     onGoToPage,
     onZoomIn,
     onZoomOut,
     onResetZoom,
     onOpenSearch,
     onScrollBy,
+    onNextLine,
+    onPrevLine,
+    onFirstLine,
+    onLastLine,
+    onToggleLineFocus,
+    onDisableLineFocus,
   ]);
 
   // Ctrl/Cmd + Wheel zoom inside PDF viewport

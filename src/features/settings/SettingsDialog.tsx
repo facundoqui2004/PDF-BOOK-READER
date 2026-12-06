@@ -41,6 +41,7 @@ import {
   type FitMode,
   type ThemeMode,
   type TranslationProviderId,
+  type ViewMode,
 } from '@/db/types';
 import { GoogleLogo } from '@/features/sync/components/GoogleAccountButton';
 import { useGoogleDriveSync } from '@/features/sync/GoogleDriveSyncProvider';
@@ -97,6 +98,7 @@ export function SettingsDialog({
         theme,
         defaultFitMode: form.defaultFitMode,
         defaultZoom: form.defaultZoom,
+        defaultViewMode: form.defaultViewMode,
         translation: form.translation,
         cloudSync: {
           autoSync: form.cloudSync.autoSync,
@@ -163,6 +165,33 @@ export function SettingsDialog({
                     </Button>
                   ))}
                 </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-medium text-muted-foreground">
+                  Modo de vista inicial para nuevos PDFs
+                </label>
+                <Select
+                  value={form.defaultViewMode}
+                  onValueChange={(v) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      defaultViewMode: v as ViewMode,
+                    }))
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="continuous">
+                      Desplazamiento continuo (predeterminado)
+                    </SelectItem>
+                    <SelectItem value="single-page">
+                      Una página completa (con avance línea por línea)
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="space-y-2">

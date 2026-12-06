@@ -1,5 +1,6 @@
 export type ThemeMode = 'light' | 'dark' | 'sepia';
 export type FitMode = 'custom' | 'page-width' | 'page-fit';
+export type ViewMode = 'continuous' | 'single-page';
 export type HighlightColor = 'yellow' | 'green' | 'blue' | 'red';
 export type TranslationProviderId = 'mymemory' | 'libretranslate' | 'deepl';
 
@@ -8,6 +9,7 @@ export interface ReadingProgress {
   scrollOffsetRatio: number;
   zoom: number;
   fitMode: FitMode;
+  viewMode?: ViewMode;
   percentage: number;
 }
 
@@ -78,6 +80,7 @@ export interface AppSettingsRecord {
   theme: ThemeMode;
   defaultZoom: number;
   defaultFitMode: FitMode;
+  defaultViewMode: ViewMode;
   translation: TranslationSettings;
   cloudSync: CloudSyncSettings;
 }
@@ -87,6 +90,7 @@ export const DEFAULT_READING_PROGRESS: ReadingProgress = {
   scrollOffsetRatio: 0,
   zoom: 1.15,
   fitMode: 'page-width',
+  viewMode: 'continuous',
   percentage: 0,
 };
 
@@ -95,6 +99,7 @@ export const DEFAULT_SETTINGS: AppSettingsRecord = {
   theme: 'light',
   defaultZoom: 1.15,
   defaultFitMode: 'page-width',
+  defaultViewMode: 'continuous',
   translation: {
     provider: 'mymemory',
     sourceLang: 'en',

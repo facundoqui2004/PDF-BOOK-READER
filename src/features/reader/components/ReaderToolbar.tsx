@@ -3,10 +3,13 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  FileText,
+  GalleryVertical,
   Maximize2,
   Minimize2,
   Moon,
   PanelRight,
+  ScanLine,
   ScrollText,
   Search,
   Settings,
@@ -23,7 +26,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import type { FitMode } from '@/db/types';
+import type { FitMode, ViewMode } from '@/db/types';
 import { GoogleAccountButton } from '@/features/sync/components/GoogleAccountButton';
 
 interface ReaderToolbarProps {
@@ -32,11 +35,15 @@ interface ReaderToolbarProps {
   pageCount: number;
   zoom: number;
   fitMode: FitMode;
+  viewMode: ViewMode;
+  lineFocusEnabled: boolean;
   onBack: () => void;
   onGoToPage: (page: number) => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onSetFitMode: (mode: FitMode) => void;
+  onSetViewMode: (mode: ViewMode) => void;
+  onToggleLineFocus: () => void;
   onToggleSearch: () => void;
   onToggleSidebar?: () => void;
   sidebarOpen?: boolean;
@@ -50,11 +57,15 @@ export function ReaderToolbar({
   pageCount,
   zoom,
   fitMode,
+  viewMode,
+  lineFocusEnabled,
   onBack,
   onGoToPage,
   onZoomIn,
   onZoomOut,
   onSetFitMode,
+  onSetViewMode,
+  onToggleLineFocus,
   onToggleSearch,
   onToggleSidebar,
   sidebarOpen = false,
@@ -218,13 +229,86 @@ export function ReaderToolbar({
                 )}
               </Button>
             </TooltipTrigger>
-            <TooltipContent>
+              <TooltipContent>
               {fitMode === 'page-width'
                 ? 'Ajustar página completa'
                 : 'Ajustar al ancho'}
             </TooltipContent>
           </Tooltip>
         </div>
+
+        <Separator orientation="vertical" className="mx-1 h-5" />
+
+        {/* View mode switch: Continuous vs Single Page */}
+        <div
+          className="flex items-center rounded-md border bg-muted/45 p-0.5"
+          role="group"
+          aria-label="Modo de vista"
+        >
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className={`size-7 rounded-[5px] ${
+                  viewMode === 'continuous'
+                    ? 'bg-background text-foreground shadow-xs hover:bg-background'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+                onClick={() => onSetViewMode('continuous')}
+                aria-label="Vista continua"
+                aria-pressed={viewMode === 'continuous'}
+              >
+                <GalleryVertical className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Vista continua (desplazamiento)</TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className={`size-7 rounded-[5px] ${
+                  viewMode === 'single-page'
+                    ? 'bg-background text-foreground shadow-xs hover:bg-background'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+                onClick={() => onSetViewMode('single-page')}
+                aria-label="Vista de una página"
+                aria-pressed={viewMode === 'single-page'}
+              >
+                <FileText className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Una página completa (← / →)</TooltipContent>
+          </Tooltip>
+        </div>
+
+        {/* Line-by-line focus toggle (available in single-page mode) */}
+        {viewMode === 'single-page' && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant={lineFocusEnabled ? 'default' : 'outline'}
+                size="sm"
+                className="h-8 gap-1.5 px-2 text-xs"
+                onClick={onToggleLineFocus}
+                aria-label="Lectura línea por línea"
+                aria-pressed={lineFocusEnabled}
+              >
+                <ScanLine className="size-3.5" />
+                <span className="hidden lg:inline">Línea a línea</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {lineFocusEnabled
+                ? 'Desactivar guía línea por línea (L / Esc)'
+                : 'Lectura línea por línea con ↑ / ↓ (tecla L)'}
+            </TooltipContent>
+          </Tooltip>
+        )}
       </div>
 
       {/* Right: Google Account, Search, Theme, Sidebar, Settings */}
