@@ -7,15 +7,24 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Pause,
+  Play,
   ScanLine,
+  Volume2,
   X,
 } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { Button } from '@/components/ui/button';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
 import {
   Tooltip,
   TooltipContent,
@@ -30,6 +39,17 @@ import type {
   VirtualizedPdfViewerHandle,
 } from './VirtualizedPdfViewer';
 
+export interface SinglePageSpeechProps {
+  isSupported: boolean;
+  isSpeaking: boolean;
+  rate: number;
+  voiceURI: string;
+  voices: SpeechSynthesisVoice[];
+  onTogglePlay: () => void;
+  onCycleRate: () => void;
+  onSelectVoice: (voiceURI: string) => void;
+}
+
 export interface SinglePageLineFocusProps {
   enabled: boolean;
   activeLine: PageLineBand | null;
@@ -39,6 +59,7 @@ export interface SinglePageLineFocusProps {
   onPrevLine: () => void;
   onNextLine: () => void;
   onDisable: () => void;
+  speech?: SinglePageSpeechProps;
 }
 
 interface SinglePagePdfViewerProps {
@@ -309,12 +330,126 @@ export const SinglePagePdfViewer = forwardRef<
         </div>
       )}
 
-      {/* Compact Line-by-Line Focus HUD */}
+      {/* Compact Line-by-Line Focus & Voice HUD */}
       {lineFocus?.enabled && (
         <div
           data-annotation-popover
           className="absolute right-4 bottom-4 z-20 flex items-center gap-1 rounded-full border bg-background/92 px-2.5 py-1 text-xs shadow-md backdrop-blur-md"
         >
+          {lineFocus.speech?.isSupported && (
+            <div className="mr-0.5 flex items-center gap-0.5 border-r pr-1.5">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant={lineFocus.speech.isSpeaking ? 'default' : 'ghost'}
+                    size="icon"
+                    className="size-6 rounded-full"
+                    disabled={lineFocus.lineCount === 0 || lineFocus.isFallback}
+                    onClick={lineFocus.speech.onTogglePlay}
+                    aria-label={
+                      lineFocus.speech.isSpeaking
+                        ? 'Pausar lectura en voz alta'
+                        : 'Leer en voz alta'
+                    }
+                    aria-pressed={lineFocus.speech.isSpeaking}
+                  >
+                    {lineFocus.speech.isSpeaking ? (
+                      <Pause className="size-3" />
+                    ) : (
+                      <Play className="size-3 translate-x-[0.5px]" />
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {lineFocus.isFallback
+                    ? 'Esta página no tiene texto seleccionable'
+                    : lineFocus.speech.isSpeaking
+                      ? 'Pausar dictado de voz (V)'
+                      : 'Leer en voz alta desde esta línea (V)'}
+                </TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 rounded-full px-1.5 text-[11px] font-medium tabular-nums"
+                    onClick={lineFocus.speech.onCycleRate}
+                    aria-label={`Velocidad de voz: ${lineFocus.speech.rate}x`}
+                  >
+                    {lineFocus.speech.rate}x
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Cambiar velocidad de voz</TooltipContent>
+              </Tooltip>
+
+              {lineFocus.speech.voices.length > 0 && (
+                <Popover>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <PopoverTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-6 rounded-full text-muted-foreground hover:text-foreground"
+                          aria-label="Seleccionar voz"
+                        >
+                          <Volume2 className="size-3.5" />
+                        </Button>
+                      </PopoverTrigger>
+                    </TooltipTrigger>
+                    <TooltipContent>Elegir voz</TooltipContent>
+                  </Tooltip>
+
+                  <PopoverContent
+                    data-annotation-popover
+                    side="top"
+                    align="end"
+                    className="w-72 p-1.5"
+                  >
+                    <div className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                      Voces del navegador
+                    </div>
+                    <div className="max-h-56 overflow-y-auto">
+                      {lineFocus.speech.voices.map((voice) => {
+                        const selected =
+                          voice.voiceURI === lineFocus.speech?.voiceURI;
+                        return (
+                          <button
+                            key={voice.voiceURI}
+                            type="button"
+                            onClick={() =>
+                              lineFocus.speech?.onSelectVoice(voice.voiceURI)
+                            }
+                            className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent ${
+                              selected ? 'bg-accent/60 font-medium' : ''
+                            }`}
+                          >
+                            <Check
+                              className={`size-3.5 shrink-0 text-primary ${
+                                selected ? 'opacity-100' : 'opacity-0'
+                              }`}
+                            />
+                            <span className="min-w-0 flex-1 truncate">
+                              {voice.name}
+                            </span>
+                            <span className="shrink-0 text-[10px] text-muted-foreground uppercase">
+                              {voice.lang}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              )}
+            </div>
+          )}
+
           <ScanLine className="size-3.5 text-primary" />
           <span className="px-1 font-medium tabular-nums text-foreground">
             {lineFocus.lineCount > 0

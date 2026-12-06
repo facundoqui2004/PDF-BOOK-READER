@@ -9,6 +9,8 @@ export interface PageLineBand {
   /** Normalized horizontal bounds (0..1) of the text on this line */
   x: number;
   width: number;
+  /** Reconstructed readable text for this visual line */
+  text: string;
   /** True when generated as a uniform reading guide for image-only/scanned pages */
   isFallback?: boolean;
 }
@@ -20,6 +22,14 @@ interface RawTextBox {
   bottom: number;
   baselineY: number;
   fontHeight: number;
+  str: string;
+}
+
+interface LineSegment {
+  left: number;
+  right: number;
+  fontHeight: number;
+  str: string;
 }
 
 interface LineCluster {
@@ -30,10 +40,38 @@ interface LineCluster {
   baselineSum: number;
   fontHeightSum: number;
   count: number;
+  segments: LineSegment[];
 }
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+function joinLineSegments(segments: LineSegment[]): string {
+  if (segments.length === 0) return '';
+  const ordered = [...segments].sort((a, b) => a.left - b.left);
+
+  let result = '';
+  for (let i = 0; i < ordered.length; i++) {
+    const seg = ordered[i];
+    const clean = seg.str.replace(/\u00ad/g, '');
+    if (!clean) continue;
+
+    if (!result) {
+      result = clean;
+      continue;
+    }
+
+    const prev = ordered[i - 1];
+    const gap = seg.left - prev.right;
+    const minFont = Math.max(6, Math.min(prev.fontHeight, seg.fontHeight));
+    const alreadySpaced = /\s$/.test(result) || /^\s/.test(clean);
+    const needsSpace = !alreadySpaced && gap > minFont * 0.14;
+
+    result += needsSpace ? ` ${clean}` : clean;
+  }
+
+  return result.replace(/\s+/g, ' ').trim();
 }
 
 function buildFallbackLines(count = 24): PageLineBand[] {
@@ -46,6 +84,7 @@ function buildFallbackLines(count = 24): PageLineBand[] {
     height: step,
     x: 0.06,
     width: 0.88,
+    text: '',
     isFallback: true,
   }));
 }
@@ -103,6 +142,7 @@ export async function extractPageLines(
         bottom,
         baselineY,
         fontHeight,
+        str: item.str,
       });
     }
 
@@ -149,6 +189,13 @@ export async function extractPageLines(
         }
       }
 
+      const segment: LineSegment = {
+        left: box.left,
+        right: box.right,
+        fontHeight: box.fontHeight,
+        str: box.str,
+      };
+
       if (target) {
         target.left = Math.min(target.left, box.left);
         target.right = Math.max(target.right, box.right);
@@ -157,6 +204,7 @@ export async function extractPageLines(
         target.baselineSum += box.baselineY;
         target.fontHeightSum += box.fontHeight;
         target.count += 1;
+        target.segments.push(segment);
       } else {
         clusters.push({
           left: box.left,
@@ -166,6 +214,7 @@ export async function extractPageLines(
           baselineSum: box.baselineY,
           fontHeightSum: box.fontHeight,
           count: 1,
+          segments: [segment],
         });
       }
     }
@@ -187,6 +236,7 @@ export async function extractPageLines(
         height: bottom - y,
         x,
         width,
+        text: joinLineSegments(cluster.segments),
       };
     });
   } catch (err) {

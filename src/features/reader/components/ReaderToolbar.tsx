@@ -9,11 +9,13 @@ import {
   Minimize2,
   Moon,
   PanelRight,
+  Pause,
   ScanLine,
   ScrollText,
   Search,
   Settings,
   Sun,
+  Volume2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -37,6 +39,8 @@ interface ReaderToolbarProps {
   fitMode: FitMode;
   viewMode: ViewMode;
   lineFocusEnabled: boolean;
+  isSpeaking?: boolean;
+  speechSupported?: boolean;
   onBack: () => void;
   onGoToPage: (page: number) => void;
   onZoomIn: () => void;
@@ -44,6 +48,7 @@ interface ReaderToolbarProps {
   onSetFitMode: (mode: FitMode) => void;
   onSetViewMode: (mode: ViewMode) => void;
   onToggleLineFocus: () => void;
+  onToggleSpeech?: () => void;
   onToggleSearch: () => void;
   onToggleSidebar?: () => void;
   sidebarOpen?: boolean;
@@ -59,6 +64,8 @@ export function ReaderToolbar({
   fitMode,
   viewMode,
   lineFocusEnabled,
+  isSpeaking = false,
+  speechSupported = false,
   onBack,
   onGoToPage,
   onZoomIn,
@@ -66,6 +73,7 @@ export function ReaderToolbar({
   onSetFitMode,
   onSetViewMode,
   onToggleLineFocus,
+  onToggleSpeech,
   onToggleSearch,
   onToggleSidebar,
   sidebarOpen = false,
@@ -309,6 +317,38 @@ export function ReaderToolbar({
               : 'Lectura línea por línea con ↑ / ↓ (activa modo Una página)'}
           </TooltipContent>
         </Tooltip>
+
+        {/* Read aloud (Web Speech API) synced with line-by-line focus */}
+        {speechSupported && onToggleSpeech && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant={isSpeaking ? 'default' : 'outline'}
+                size="sm"
+                className="h-8 gap-1.5 px-2.5 text-xs"
+                onClick={onToggleSpeech}
+                aria-label={
+                  isSpeaking ? 'Pausar lectura en voz alta' : 'Leer en voz alta'
+                }
+                aria-pressed={isSpeaking}
+              >
+                {isSpeaking ? (
+                  <Pause className="size-3.5 shrink-0" />
+                ) : (
+                  <Volume2 className="size-3.5 shrink-0" />
+                )}
+                <span className="hidden xl:inline">
+                  {isSpeaking ? 'Pausar' : 'Voz'}
+                </span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {isSpeaking
+                ? 'Pausar lectura en voz alta (tecla V)'
+                : 'Leer en voz alta siguiendo línea por línea (tecla V)'}
+            </TooltipContent>
+          </Tooltip>
+        )}
       </div>
 
       {/* Right: Google Account, Search, Theme, Sidebar, Settings */}

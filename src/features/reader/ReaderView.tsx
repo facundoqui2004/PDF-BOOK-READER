@@ -39,6 +39,7 @@ import { useLineByLineReader } from './hooks/useLineByLineReader';
 import { usePdfDocument } from './hooks/usePdfDocument';
 import { usePdfSearch } from './hooks/usePdfSearch';
 import { useReaderShortcuts } from './hooks/useReaderShortcuts';
+import { useSpeechReader } from './hooks/useSpeechReader';
 
 const MIN_ZOOM = 0.5;
 const MIN_FIT_ZOOM = 0.3;
@@ -325,6 +326,16 @@ export function ReaderView({
     onGoToPage: handleGoToPage,
   });
 
+  const speechReader = useSpeechReader({
+    enabled: lineReader.enabled,
+    isExtracting: lineReader.isExtracting,
+    lines: lineReader.lines,
+    activeLineIndex: lineReader.activeLineIndex,
+    currentPage,
+    pageCount: pdf?.numPages ?? record?.pageCount ?? 1,
+    onNextLine: lineReader.nextLine,
+  });
+
   const handleNavigateToHighlight = useCallback(
     (highlight: HighlightRecord) => {
       const firstY = highlight.rects[0]?.y ?? 0;
@@ -565,6 +576,7 @@ export function ReaderView({
       if (nextMode === 'single-page') {
         previousContinuousFitModeRef.current = fitModeRef.current;
       } else {
+        speechReader.stop();
         lineReader.disable();
       }
 
@@ -579,7 +591,7 @@ export function ReaderView({
         currentPage,
       });
     },
-    [documentId, currentPage, lineReader],
+    [documentId, currentPage, lineReader, speechReader],
   );
 
   const handleResetZoom = useCallback(() => {
@@ -588,14 +600,36 @@ export function ReaderView({
     );
   }, [handleSetFitMode]);
 
+  const handleDisableLineFocus = useCallback(() => {
+    speechReader.stop();
+    lineReader.disable();
+  }, [speechReader, lineReader]);
+
   const handleToggleLineFocus = useCallback(() => {
     if (viewModeRef.current !== 'single-page') {
       handleSetViewMode('single-page');
       lineReader.enable();
       return;
     }
+    if (lineReader.enabled) {
+      speechReader.stop();
+    }
     lineReader.toggle();
-  }, [handleSetViewMode, lineReader]);
+  }, [handleSetViewMode, lineReader, speechReader]);
+
+  const handleToggleSpeech = useCallback(() => {
+    if (speechReader.isSpeaking) {
+      speechReader.stop();
+      return;
+    }
+    if (viewModeRef.current !== 'single-page') {
+      handleSetViewMode('single-page');
+    }
+    if (!lineReader.enabled) {
+      lineReader.enable();
+    }
+    speechReader.play();
+  }, [speechReader, handleSetViewMode, lineReader]);
 
   const search = usePdfSearch(pdf, handleGoToPage);
 
@@ -618,8 +652,9 @@ export function ReaderView({
     onPrevLine: lineReader.prevLine,
     onFirstLine: lineReader.firstLine,
     onLastLine: lineReader.lastLine,
-    onToggleLineFocus: lineReader.toggle,
-    onDisableLineFocus: lineReader.disable,
+    onToggleLineFocus: handleToggleLineFocus,
+    onDisableLineFocus: handleDisableLineFocus,
+    onToggleSpeech: speechReader.isSupported ? handleToggleSpeech : undefined,
   });
 
   const viewerInitialProgress = useMemo<ReadingProgress>(() => {
@@ -668,6 +703,8 @@ export function ReaderView({
         fitMode={fitMode}
         viewMode={viewMode}
         lineFocusEnabled={lineReader.enabled}
+        isSpeaking={speechReader.isSpeaking}
+        speechSupported={speechReader.isSupported}
         onBack={onBack}
         onGoToPage={handleGoToPage}
         onZoomIn={handleZoomIn}
@@ -675,6 +712,7 @@ export function ReaderView({
         onSetFitMode={handleSetFitMode}
         onSetViewMode={handleSetViewMode}
         onToggleLineFocus={handleToggleLineFocus}
+        onToggleSpeech={handleToggleSpeech}
         onToggleSearch={() =>
           search.isOpen ? search.closeSearch() : search.openSearch()
         }
@@ -720,7 +758,17 @@ export function ReaderView({
                 isFallback: Boolean(lineReader.lines[0]?.isFallback),
                 onPrevLine: lineReader.prevLine,
                 onNextLine: lineReader.nextLine,
-                onDisable: lineReader.disable,
+                onDisable: handleDisableLineFocus,
+                speech: {
+                  isSupported: speechReader.isSupported,
+                  isSpeaking: speechReader.isSpeaking,
+                  rate: speechReader.rate,
+                  voiceURI: speechReader.voiceURI,
+                  voices: speechReader.voices,
+                  onTogglePlay: speechReader.toggle,
+                  onCycleRate: speechReader.cycleRate,
+                  onSelectVoice: speechReader.setVoiceURI,
+                },
               }}
             />
           ) : (

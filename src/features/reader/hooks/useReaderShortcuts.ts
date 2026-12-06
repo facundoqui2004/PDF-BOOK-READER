@@ -20,6 +20,7 @@ interface UseReaderShortcutsOptions {
   onLastLine: () => void;
   onToggleLineFocus: () => void;
   onDisableLineFocus: () => void;
+  onToggleSpeech?: () => void;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -52,6 +53,7 @@ export function useReaderShortcuts({
   onLastLine,
   onToggleLineFocus,
   onDisableLineFocus,
+  onToggleSpeech,
 }: UseReaderShortcutsOptions) {
   // Keyboard shortcuts
   useEffect(() => {
@@ -83,6 +85,13 @@ export function useReaderShortcuts({
       }
 
       if (isEditableTarget(e.target)) return;
+
+      // Press V to toggle voice reading (auto-activates single-page line focus)
+      if (!mod && !e.altKey && onToggleSpeech && e.key.toLowerCase() === 'v') {
+        e.preventDefault();
+        onToggleSpeech();
+        return;
+      }
 
       // Single-page mode: press L to toggle line-by-line focus guide
       if (
@@ -174,6 +183,7 @@ export function useReaderShortcuts({
     onLastLine,
     onToggleLineFocus,
     onDisableLineFocus,
+    onToggleSpeech,
   ]);
 
   // Ctrl/Cmd + Wheel zoom inside PDF viewport
