@@ -64,10 +64,11 @@ export interface TranslationSettings {
 }
 
 export interface CloudSyncSettings {
-  googleClientId: string;
   folderName: string;
   autoSync: boolean;
   connectedEmail?: string;
+  connectedName?: string;
+  connectedPicture?: string;
   rootFolderId?: string;
   lastSyncedAt?: number;
 }
@@ -104,7 +105,6 @@ export const DEFAULT_SETTINGS: AppSettingsRecord = {
     deeplCorsProxyUrl: '',
   },
   cloudSync: {
-    googleClientId: '',
     folderName: 'Folio PDF Reader',
     autoSync: true,
   },

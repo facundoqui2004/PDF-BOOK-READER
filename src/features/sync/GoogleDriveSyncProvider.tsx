@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { toast } from 'sonner';
 import {
-  getEffectiveGoogleClientId,
+  getGoogleClientId,
   settingsRepo,
 } from '@/db/repositories/settings.repo';
 import type { CloudSyncSettings } from '@/db/types';
@@ -20,23 +20,24 @@ import {
   requestGoogleAccessToken,
   revokeGoogleAccess,
 } from './googleAuth';
-import { fetchGoogleUserEmail } from './googleDriveApi';
+import { fetchGoogleUserProfile } from './googleDriveApi';
 
 export type SyncStatus = 'idle' | 'syncing' | 'error';
 
 export interface GoogleDriveSyncContextValue {
   isConfigured: boolean;
-  hasActiveToken: boolean;
+  isSignedIn: boolean;
   status: SyncStatus;
   progressMessage: string | null;
   lastError: string | null;
   cloudSync: CloudSyncSettings;
-  connectAndSync: () => Promise<SyncSummary | null>;
+  signInWithGoogle: () => Promise<SyncSummary | null>;
   syncNow: (options?: {
     interactive?: boolean;
     silent?: boolean;
   }) => Promise<SyncSummary | null>;
-  disconnect: () => Promise<void>;
+  setAutoSync: (enabled: boolean) => Promise<void>;
+  signOut: () => Promise<void>;
   refreshConfig: () => Promise<void>;
 }
 
@@ -46,12 +47,14 @@ const GoogleDriveSyncContext =
 const AUTO_SYNC_DEBOUNCE_MS = 4500;
 
 export function GoogleDriveSyncProvider({ children }: { children: ReactNode }) {
+  const clientId = getGoogleClientId();
   const [cloudSync, setCloudSync] = useState<CloudSyncSettings>({
-    googleClientId: '',
     folderName: 'Folio PDF Reader',
     autoSync: true,
   });
-  const [hasActiveToken, setHasActiveToken] = useState(false);
+  const [isSignedIn, setIsSignedIn] = useState(() =>
+    Boolean(clientId && getCachedGoogleToken(clientId)),
+  );
   const [status, setStatus] = useState<SyncStatus>('idle');
   const [progressMessage, setProgressMessage] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
@@ -62,13 +65,20 @@ export function GoogleDriveSyncProvider({ children }: { children: ReactNode }) {
   const refreshConfig = useCallback(async () => {
     const settings = await settingsRepo.get();
     setCloudSync(settings.cloudSync);
-    const clientId = getEffectiveGoogleClientId(settings.cloudSync);
-    setHasActiveToken(Boolean(clientId && getCachedGoogleToken(clientId)));
-  }, []);
+    setIsSignedIn(Boolean(clientId && getCachedGoogleToken(clientId)));
+  }, [clientId]);
 
   useEffect(() => {
-    void refreshConfig();
-  }, [refreshConfig]);
+    let active = true;
+    settingsRepo.get().then((settings) => {
+      if (!active) return;
+      setCloudSync(settings.cloudSync);
+      setIsSignedIn(Boolean(clientId && getCachedGoogleToken(clientId)));
+    });
+    return () => {
+      active = false;
+    };
+  }, [clientId]);
 
   const executeSync = useCallback(
     async (options: {
@@ -80,39 +90,49 @@ export function GoogleDriveSyncProvider({ children }: { children: ReactNode }) {
 
       if (!navigator.onLine) {
         if (!options.silent) {
-          toast.error('Sin conexión a internet para sincronizar con Google Drive.');
+          toast.error('Sin conexión a internet para sincronizar con Google.');
         }
         return null;
       }
 
-      const settings = await settingsRepo.get();
-      const clientId = getEffectiveGoogleClientId(settings.cloudSync);
-
       if (!clientId) {
         if (!options.silent) {
           toast.error(
-            'Configura tu Google OAuth Client ID en Ajustes > Google Drive.',
+            'Falta configurar VITE_GOOGLE_CLIENT_ID en las variables de entorno de Vercel o .env.',
           );
         }
         return null;
       }
 
+      const settings = await settingsRepo.get();
+
       isSyncingRef.current = true;
       setStatus('syncing');
       setLastError(null);
-      setProgressMessage('Autorizando con Google Drive...');
+      setProgressMessage('Iniciando sesión con Google...');
 
       try {
         const token = await requestGoogleAccessToken(clientId, {
           interactive: options.interactive ?? true,
           forceConsent: options.forceConsent ?? false,
         });
-        setHasActiveToken(true);
+        setIsSignedIn(true);
 
-        if (!settings.cloudSync.connectedEmail) {
-          const email = await fetchGoogleUserEmail(token);
-          if (email) {
-            await settingsRepo.update({ cloudSync: { connectedEmail: email } });
+        if (
+          !settings.cloudSync.connectedEmail ||
+          !settings.cloudSync.connectedName
+        ) {
+          const profile = await fetchGoogleUserProfile(token);
+          if (profile.email || profile.name || profile.picture) {
+            await settingsRepo.update({
+              cloudSync: {
+                connectedEmail:
+                  profile.email ?? settings.cloudSync.connectedEmail,
+                connectedName: profile.name ?? settings.cloudSync.connectedName,
+                connectedPicture:
+                  profile.picture ?? settings.cloudSync.connectedPicture,
+              },
+            });
           }
         }
 
@@ -136,8 +156,8 @@ export function GoogleDriveSyncProvider({ children }: { children: ReactNode }) {
           }
           toast.success(
             details.length > 0
-              ? `Google Drive sincronizado (${details.join(', ')}).`
-              : 'Google Drive sincronizado al día.',
+              ? `Sincronizado con Google Drive (${details.join(', ')}).`
+              : 'Tu biblioteca está sincronizada con Google Drive.',
           );
         }
 
@@ -146,11 +166,11 @@ export function GoogleDriveSyncProvider({ children }: { children: ReactNode }) {
         const message =
           err instanceof Error
             ? err.message
-            : 'Error al sincronizar con Google Drive.';
+            : 'No se pudo completar la sincronización con Google.';
 
         if (message.includes('expiró') || message.includes('401')) {
           clearCachedGoogleToken();
-          setHasActiveToken(false);
+          setIsSignedIn(false);
         }
 
         setStatus('error');
@@ -165,11 +185,11 @@ export function GoogleDriveSyncProvider({ children }: { children: ReactNode }) {
         isSyncingRef.current = false;
       }
     },
-    [refreshConfig],
+    [clientId, refreshConfig],
   );
 
-  const connectAndSync = useCallback(async () => {
-    return executeSync({ interactive: true, forceConsent: true, silent: false });
+  const signInWithGoogle = useCallback(async () => {
+    return executeSync({ interactive: true, forceConsent: false, silent: false });
   }, [executeSync]);
 
   const syncNow = useCallback(
@@ -182,31 +202,39 @@ export function GoogleDriveSyncProvider({ children }: { children: ReactNode }) {
     [executeSync],
   );
 
-  const disconnect = useCallback(async () => {
-    const settings = await settingsRepo.get();
-    const clientId = getEffectiveGoogleClientId(settings.cloudSync);
+  const setAutoSync = useCallback(
+    async (enabled: boolean) => {
+      await settingsRepo.update({ cloudSync: { autoSync: enabled } });
+      await refreshConfig();
+    },
+    [refreshConfig],
+  );
+
+  const signOut = useCallback(async () => {
     const token = clientId ? getCachedGoogleToken(clientId) : null;
     await revokeGoogleAccess(token);
 
     await settingsRepo.update({
       cloudSync: {
         connectedEmail: undefined,
+        connectedName: undefined,
+        connectedPicture: undefined,
         rootFolderId: undefined,
         lastSyncedAt: undefined,
       },
     });
 
-    setHasActiveToken(false);
+    setIsSignedIn(false);
     setStatus('idle');
     setLastError(null);
     await refreshConfig();
-    toast.success('Cuenta de Google Drive desconectada.');
-  }, [refreshConfig]);
+    toast.success('Sesión de Google cerrada.');
+  }, [clientId, refreshConfig]);
 
-  // Debounced background auto-sync when local IndexedDB changes and user has an active token
+  // Background auto-sync whenever local IndexedDB changes while signed in
   useEffect(() => {
     const scheduleAutoSync = () => {
-      if (!cloudSync.autoSync || !hasActiveToken || !navigator.onLine) return;
+      if (!cloudSync.autoSync || !isSignedIn || !navigator.onLine) return;
 
       if (autoSyncTimerRef.current !== null) {
         window.clearTimeout(autoSyncTimerRef.current);
@@ -225,22 +253,21 @@ export function GoogleDriveSyncProvider({ children }: { children: ReactNode }) {
         window.clearTimeout(autoSyncTimerRef.current);
       }
     };
-  }, [cloudSync.autoSync, hasActiveToken, executeSync]);
-
-  const isConfigured = Boolean(getEffectiveGoogleClientId(cloudSync));
+  }, [cloudSync.autoSync, isSignedIn, executeSync]);
 
   return (
     <GoogleDriveSyncContext.Provider
       value={{
-        isConfigured,
-        hasActiveToken,
+        isConfigured: Boolean(clientId),
+        isSignedIn,
         status,
         progressMessage,
         lastError,
         cloudSync,
-        connectAndSync,
+        signInWithGoogle,
         syncNow,
-        disconnect,
+        setAutoSync,
+        signOut,
         refreshConfig,
       }}
     >

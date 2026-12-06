@@ -38,19 +38,29 @@ async function driveFetch(
   return response;
 }
 
-export async function fetchGoogleUserEmail(
+export interface GoogleUserProfile {
+  email?: string;
+  name?: string;
+  picture?: string;
+}
+
+export async function fetchGoogleUserProfile(
   token: string,
-): Promise<string | undefined> {
+): Promise<GoogleUserProfile> {
   try {
     const res = await driveFetch(
       'https://www.googleapis.com/oauth2/v3/userinfo',
       token,
     );
-    if (!res.ok) return undefined;
-    const data = (await res.json()) as { email?: string };
-    return data.email;
+    if (!res.ok) return {};
+    const data = (await res.json()) as GoogleUserProfile;
+    return {
+      email: data.email,
+      name: data.name,
+      picture: data.picture,
+    };
   } catch {
-    return undefined;
+    return {};
   }
 }
 

@@ -8,9 +8,7 @@ import {
 
 const SETTINGS_ID = 'app-settings' as const;
 
-export function getEffectiveGoogleClientId(cloudSync: CloudSyncSettings): string {
-  const custom = cloudSync.googleClientId.trim();
-  if (custom) return custom;
+export function getGoogleClientId(): string {
   return (import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '').trim();
 }
 

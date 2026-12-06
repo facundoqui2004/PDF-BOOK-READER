@@ -498,9 +498,6 @@ export function ReaderView({
         onOpenSettings={
           onOpenSettings ? () => onOpenSettings('reading') : undefined
         }
-        onOpenSyncSettings={
-          onOpenSettings ? () => onOpenSettings('sync') : undefined
-        }
       />
 
       <SearchBar search={search} />

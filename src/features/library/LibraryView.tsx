@@ -38,7 +38,7 @@ import { db } from '@/db/db';
 import { documentsRepo } from '@/db/repositories/documents.repo';
 import type { DocumentRecord } from '@/db/types';
 import type { SettingsTabId } from '@/features/settings/SettingsDialog';
-import { DriveSyncButton } from '@/features/sync/components/DriveSyncButton';
+import { GoogleAccountButton } from '@/features/sync/components/GoogleAccountButton';
 import { DocumentCard } from './components/DocumentCard';
 import { StorageIndicator } from './components/StorageIndicator';
 import { useDocumentImport } from './hooks/useDocumentImport';
@@ -208,11 +208,7 @@ export function LibraryView({
           <div className="flex items-center gap-2">
             <StorageIndicator refreshTrigger={documents?.length ?? 0} />
 
-            <DriveSyncButton
-              onOpenSyncSettings={
-                onOpenSettings ? () => onOpenSettings('sync') : undefined
-              }
-            />
+            <GoogleAccountButton />
 
             <Tooltip>
               <TooltipTrigger asChild>

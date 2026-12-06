@@ -2,6 +2,7 @@ const GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 const DRIVE_SCOPES = [
   'https://www.googleapis.com/auth/drive.file',
   'https://www.googleapis.com/auth/userinfo.email',
+  'https://www.googleapis.com/auth/userinfo.profile',
 ].join(' ');
 
 const SESSION_TOKEN_KEY = 'folio_gdrive_token';
@@ -115,7 +116,7 @@ export async function requestGoogleAccessToken(
   const trimmedClientId = clientId.trim();
   if (!trimmedClientId) {
     throw new Error(
-      'Falta configurar el Google OAuth Client ID en Configuración > Google Drive.',
+      'El inicio de sesión con Google aún no está configurado en el despliegue (falta VITE_GOOGLE_CLIENT_ID en Vercel/.env).',
     );
   }
 

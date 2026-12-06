@@ -24,7 +24,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import type { FitMode } from '@/db/types';
-import { DriveSyncButton } from '@/features/sync/components/DriveSyncButton';
+import { GoogleAccountButton } from '@/features/sync/components/GoogleAccountButton';
 
 interface ReaderToolbarProps {
   title: string;
@@ -42,7 +42,6 @@ interface ReaderToolbarProps {
   sidebarOpen?: boolean;
   highlightCount?: number;
   onOpenSettings?: () => void;
-  onOpenSyncSettings?: () => void;
 }
 
 export function ReaderToolbar({
@@ -61,7 +60,6 @@ export function ReaderToolbar({
   sidebarOpen = false,
   highlightCount = 0,
   onOpenSettings,
-  onOpenSyncSettings,
 }: ReaderToolbarProps) {
   const { theme, cycleTheme } = useTheme();
   const [pageInput, setPageInput] = useState(String(currentPage));
@@ -229,9 +227,9 @@ export function ReaderToolbar({
         </div>
       </div>
 
-      {/* Right: Search, Drive Sync, Theme, Sidebar, Settings */}
+      {/* Right: Google Account, Search, Theme, Sidebar, Settings */}
       <div className="flex flex-1 items-center justify-end gap-1">
-        <DriveSyncButton compact onOpenSyncSettings={onOpenSyncSettings} />
+        <GoogleAccountButton compact />
 
         <Tooltip>
           <TooltipTrigger asChild>

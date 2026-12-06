@@ -34,10 +34,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  getEffectiveGoogleClientId,
-  settingsRepo,
-} from '@/db/repositories/settings.repo';
+import { settingsRepo } from '@/db/repositories/settings.repo';
 import {
   DEFAULT_SETTINGS,
   type AppSettingsRecord,
@@ -45,6 +42,7 @@ import {
   type ThemeMode,
   type TranslationProviderId,
 } from '@/db/types';
+import { GoogleLogo } from '@/features/sync/components/GoogleAccountButton';
 import { useGoogleDriveSync } from '@/features/sync/GoogleDriveSyncProvider';
 import {
   SOURCE_LANGUAGE_OPTIONS,
@@ -78,8 +76,6 @@ export function SettingsDialog({
   const [showApiKey, setShowApiKey] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
-  const envClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '').trim();
-
   useEffect(() => {
     if (!open) return;
     let active = true;
@@ -93,41 +89,25 @@ export function SettingsDialog({
     };
   }, [open]);
 
-  const persistForm = async () => {
-    await settingsRepo.update({
-      theme,
-      defaultFitMode: form.defaultFitMode,
-      defaultZoom: form.defaultZoom,
-      translation: form.translation,
-      cloudSync: {
-        googleClientId: form.cloudSync.googleClientId.trim(),
-        folderName: form.cloudSync.folderName.trim() || 'Folio PDF Reader',
-        autoSync: form.cloudSync.autoSync,
-      },
-    });
-    await driveSync.refreshConfig();
-  };
-
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSaving(true);
     try {
-      await persistForm();
+      await settingsRepo.update({
+        theme,
+        defaultFitMode: form.defaultFitMode,
+        defaultZoom: form.defaultZoom,
+        translation: form.translation,
+        cloudSync: {
+          autoSync: form.cloudSync.autoSync,
+        },
+      });
+      await driveSync.refreshConfig();
       toast.success('Configuración guardada.');
       onOpenChange(false);
     } finally {
       setIsSaving(false);
     }
-  };
-
-  const handleConnectDriveNow = async () => {
-    await persistForm();
-    const effectiveId = getEffectiveGoogleClientId(form.cloudSync);
-    if (!effectiveId) {
-      toast.error('Ingresa primero tu Google OAuth Client ID.');
-      return;
-    }
-    await driveSync.connectAndSync();
   };
 
   const driveFolderUrl = driveSync.cloudSync.rootFolderId
@@ -136,13 +116,13 @@ export function SettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="sm:max-w-lg">
         <form onSubmit={handleSave}>
           <DialogHeader>
             <DialogTitle>Configuración</DialogTitle>
             <DialogDescription>
-              Personaliza tu experiencia de lectura, traducción contextual y el
-              contenedor de respaldo en Google Drive.
+              Personaliza tu experiencia de lectura, traducción contextual y
+              cuenta de Google.
             </DialogDescription>
           </DialogHeader>
 
@@ -158,7 +138,7 @@ export function SettingsDialog({
               </TabsTrigger>
               <TabsTrigger value="sync" className="gap-1.5 text-xs">
                 <Cloud className="size-3.5" />
-                Google Drive
+                Cuenta Google
               </TabsTrigger>
             </TabsList>
 
@@ -447,162 +427,159 @@ export function SettingsDialog({
               )}
             </TabsContent>
 
-            {/* Google Drive Sync Tab */}
+            {/* Google Account & Drive Sync Tab */}
             <TabsContent value="sync" className="mt-4 space-y-4">
-              {/* Connection status banner */}
-              <div className="flex flex-col gap-2.5 rounded-lg border bg-muted/35 p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <CloudCheck
-                      className={`size-4 ${
-                        driveSync.hasActiveToken
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-muted-foreground'
-                      }`}
-                    />
-                    <span className="text-xs font-semibold">
-                      {driveSync.cloudSync.connectedEmail
-                        ? driveSync.cloudSync.connectedEmail
-                        : 'Sin cuenta conectada'}
-                    </span>
+              {!driveSync.isSignedIn ? (
+                <div className="flex flex-col items-center rounded-xl border bg-muted/30 px-6 py-7 text-center">
+                  <div className="mb-3 flex size-11 items-center justify-center rounded-full border bg-background shadow-xs">
+                    <GoogleLogo className="size-5" />
                   </div>
-
-                  <Badge variant={driveSync.hasActiveToken ? 'default' : 'secondary'}>
-                    {driveSync.status === 'syncing'
-                      ? 'Sincronizando...'
-                      : driveSync.hasActiveToken
-                        ? 'Conectado'
-                        : 'Desconectado'}
-                  </Badge>
-                </div>
-
-                {driveSync.progressMessage && (
-                  <p className="text-xs text-primary">
-                    {driveSync.progressMessage}
+                  <h3 className="text-sm font-semibold">
+                    Respalda tu biblioteca en Google Drive
+                  </h3>
+                  <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
+                    Inicia sesión con tu cuenta de Google para guardar
+                    automáticamente tus PDFs, progreso de lectura, subrayados y
+                    notas en una carpeta privada de tu Drive.
                   </p>
-                )}
 
-                {driveSync.lastError && (
-                  <p className="text-xs text-destructive">
-                    {driveSync.lastError}
-                  </p>
-                )}
-
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                  <span>
-                    {driveSync.cloudSync.lastSyncedAt
-                      ? `Última sincronización: ${formatLastOpened(driveSync.cloudSync.lastSyncedAt)}`
-                      : 'Guarda tus PDFs, progreso y anotaciones en tu propio Google Drive.'}
-                  </span>
-
-                  {driveFolderUrl && (
-                    <a
-                      href={driveFolderUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-                    >
-                      Abrir contenedor
-                      <ExternalLink className="size-3" />
-                    </a>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Button
                     type="button"
-                    size="sm"
-                    className="h-8 gap-1.5 text-xs"
+                    variant="outline"
+                    className="mt-5 gap-2 px-4 font-medium shadow-xs"
                     disabled={driveSync.status === 'syncing'}
-                    onClick={() => void handleConnectDriveNow()}
+                    onClick={() => void driveSync.signInWithGoogle()}
                   >
-                    <RefreshCw
-                      className={`size-3.5 ${
-                        driveSync.status === 'syncing' ? 'animate-spin' : ''
-                      }`}
-                    />
-                    {driveSync.hasActiveToken
-                      ? 'Sincronizar ahora'
-                      : 'Conectar con Google Drive'}
+                    {driveSync.status === 'syncing' ? (
+                      <RefreshCw className="size-4 animate-spin text-primary" />
+                    ) : (
+                      <GoogleLogo className="size-4" />
+                    )}
+                    {driveSync.status === 'syncing'
+                      ? 'Conectando...'
+                      : 'Iniciar sesión con Google'}
                   </Button>
 
-                  {(driveSync.hasActiveToken ||
-                    driveSync.cloudSync.connectedEmail) && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 gap-1.5 text-xs text-destructive hover:text-destructive"
-                      onClick={() => void driveSync.disconnect()}
-                    >
-                      <LogOut className="size-3.5" />
-                      Desconectar
-                    </Button>
+                  {driveSync.lastError && (
+                    <p className="mt-3 text-xs text-destructive">
+                      {driveSync.lastError}
+                    </p>
                   )}
                 </div>
-              </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        {driveSync.cloudSync.connectedPicture ? (
+                          <img
+                            src={driveSync.cloudSync.connectedPicture}
+                            alt={driveSync.cloudSync.connectedName || 'Google'}
+                            referrerPolicy="no-referrer"
+                            className="size-10 rounded-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex size-10 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
+                            {(
+                              driveSync.cloudSync.connectedName ||
+                              driveSync.cloudSync.connectedEmail ||
+                              'G'
+                            )
+                              .charAt(0)
+                              .toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold">
+                            {driveSync.cloudSync.connectedName || 'Cuenta Google'}
+                          </p>
+                          {driveSync.cloudSync.connectedEmail && (
+                            <p className="truncate text-xs text-muted-foreground">
+                              {driveSync.cloudSync.connectedEmail}
+                            </p>
+                          )}
+                        </div>
+                      </div>
 
-              {/* OAuth Client ID */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-medium text-muted-foreground">
-                    Google OAuth 2.0 Client ID
-                  </label>
-                  {envClientId && !form.cloudSync.googleClientId && (
-                    <Badge variant="secondary" className="text-[10px]">
-                      Cargado desde Vercel / .env
-                    </Badge>
-                  )}
-                </div>
-                <Input
-                  value={form.cloudSync.googleClientId}
-                  onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      cloudSync: {
-                        ...prev.cloudSync,
-                        googleClientId: e.target.value,
-                      },
-                    }))
-                  }
-                  placeholder={
-                    envClientId
-                      ? 'Usando VITE_GOOGLE_CLIENT_ID del despliegue'
-                      : '1234567890-xxxx.apps.googleusercontent.com'
-                  }
-                  className="text-xs"
-                />
-                <p className="text-[11px] leading-relaxed text-muted-foreground">
-                  Usa el permiso restringido <code>drive.file</code>: Folio solo
-                  puede leer y escribir dentro de su propia carpeta contenedor.
-                </p>
-              </div>
+                      <Badge variant="secondary" className="gap-1 shrink-0">
+                        <CloudCheck className="size-3 text-emerald-600 dark:text-emerald-400" />
+                        Conectado
+                      </Badge>
+                    </div>
 
-              {/* Container folder name + Auto-sync toggle */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-muted-foreground">
-                    Nombre de la carpeta contenedor
-                  </label>
-                  <Input
-                    value={form.cloudSync.folderName}
-                    onChange={(e) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        cloudSync: {
-                          ...prev.cloudSync,
-                          folderName: e.target.value,
-                        },
-                      }))
-                    }
-                    placeholder="Folio PDF Reader"
-                    className="text-xs"
-                  />
-                </div>
+                    {driveSync.progressMessage && (
+                      <p className="text-xs text-primary">
+                        {driveSync.progressMessage}
+                      </p>
+                    )}
 
-                <div className="flex items-end">
-                  <label className="flex w-full items-center justify-between rounded-md border px-3 py-2 text-xs cursor-pointer">
-                    <span className="font-medium">Auto-sincronizar</span>
+                    {driveSync.lastError && (
+                      <p className="text-xs text-destructive">
+                        {driveSync.lastError}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <span>
+                        {driveSync.cloudSync.lastSyncedAt
+                          ? `Última sincronización: ${formatLastOpened(driveSync.cloudSync.lastSyncedAt)}`
+                          : 'Listo para sincronizar'}
+                      </span>
+
+                      {driveFolderUrl && (
+                        <a
+                          href={driveFolderUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                        >
+                          Ver en Google Drive
+                          <ExternalLink className="size-3" />
+                        </a>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-8 gap-1.5 text-xs"
+                        disabled={driveSync.status === 'syncing'}
+                        onClick={() =>
+                          void driveSync.syncNow({
+                            interactive: true,
+                            silent: false,
+                          })
+                        }
+                      >
+                        <RefreshCw
+                          className={`size-3.5 ${
+                            driveSync.status === 'syncing' ? 'animate-spin' : ''
+                          }`}
+                        />
+                        Sincronizar ahora
+                      </Button>
+
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 gap-1.5 text-xs text-destructive hover:text-destructive"
+                        onClick={() => void driveSync.signOut()}
+                      >
+                        <LogOut className="size-3.5" />
+                        Cerrar sesión
+                      </Button>
+                    </div>
+                  </div>
+
+                  <label className="flex items-center justify-between rounded-lg border px-3.5 py-2.5 text-xs cursor-pointer">
+                    <div>
+                      <p className="font-medium">Sincronización automática</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Guarda tu progreso y notas en segundo plano al leer.
+                      </p>
+                    </div>
                     <input
                       type="checkbox"
                       checked={form.cloudSync.autoSync}
@@ -619,7 +596,7 @@ export function SettingsDialog({
                     />
                   </label>
                 </div>
-              </div>
+              )}
             </TabsContent>
           </Tabs>
 

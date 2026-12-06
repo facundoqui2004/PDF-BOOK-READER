@@ -47,7 +47,7 @@ git push -u origin main
    - Tipo de usuario: **Externo**.
    - Completa el nombre de la aplicación (`Folio PDF Reader`) y tu correo.
    - En **Público / Usuarios de prueba**, añade **tu cuenta de Gmail** (esto te permite usar la sincronización inmediatamente en modo personal sin necesitar verificación pública de Google).
-   - En **Permisos (Scopes)**, agrega `.../auth/drive.file` y `.../auth/userinfo.email`.
+   - En **Permisos (Scopes)**, agrega `.../auth/drive.file`, `.../auth/userinfo.email` y `.../auth/userinfo.profile`.
 4. Ve a **Clientes** (o **Credenciales > Crear credenciales > ID de cliente de OAuth**):
    - Tipo de aplicación: **Aplicación web**.
    - **Orígenes de JavaScript autorizados** (agrega ambos):
@@ -82,10 +82,9 @@ npx vercel --prod
 
 ---
 
-## Paso 4: Conectar y sincronizar desde la app
+## Paso 4: Iniciar sesión con Google y sincronizar
 
-1. Abre tu app en Vercel (o `npm run dev` en local).
-2. Haz clic en **Conectar Drive** en la barra superior o ve a **Configuración > Google Drive**.
-   - Si cargaste `VITE_GOOGLE_CLIENT_ID` en Vercel o `.env`, aparecerá detectado automáticamente; también puedes ingresarlo manualmente o cambiar el nombre de la carpeta contenedor desde la misma pestaña.
-3. Inicia sesión con tu cuenta de Google y autoriza el acceso limitado a los archivos de Folio.
-4. Tus PDFs, progreso de lectura, subrayados y notas quedarán respaldados en tu Google Drive y se sincronizarán automáticamente al abrir la app desde cualquier otro dispositivo.
+1. Abre tu app desplegada en Vercel (o `npm run dev` en local con `VITE_GOOGLE_CLIENT_ID` en `.env`).
+2. Haz clic en **Iniciar sesión con Google** en la barra superior.
+3. Inicia sesión con tu cuenta de Google y acepta el permiso limitado a los archivos de Folio.
+4. Tus PDFs, progreso de lectura, subrayados y notas quedarán respaldados automáticamente en la carpeta `Folio PDF Reader/` de tu Google Drive y se sincronizarán entre dispositivos.
