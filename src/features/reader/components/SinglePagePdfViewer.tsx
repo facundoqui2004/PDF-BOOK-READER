@@ -110,6 +110,15 @@ export const SinglePagePdfViewer = forwardRef<
   );
 
   const lastSnapshotRef = useRef<ScrollSnapshot>(buildSnapshot(clampedPage));
+  const clampedPageRef = useRef(clampedPage);
+  const buildSnapshotRef = useRef(buildSnapshot);
+  const onProgressSnapshotRef = useRef(onProgressSnapshot);
+
+  useEffect(() => {
+    clampedPageRef.current = clampedPage;
+    buildSnapshotRef.current = buildSnapshot;
+    onProgressSnapshotRef.current = onProgressSnapshot;
+  }, [clampedPage, buildSnapshot, onProgressSnapshot]);
 
   const applyScrollRatio = useCallback((offsetRatio: number) => {
     const el = scrollContainerRef.current;
@@ -150,6 +159,7 @@ export const SinglePagePdfViewer = forwardRef<
   useEffect(() => {
     const targetRatio = pendingScrollRatioRef.current ?? 0;
     pendingScrollRatioRef.current = null;
+    lastSnapshotRef.current = buildSnapshot(clampedPage);
 
     const frame = requestAnimationFrame(() => {
       applyScrollRatio(targetRatio);
@@ -205,22 +215,22 @@ export const SinglePagePdfViewer = forwardRef<
     zoom,
   ]);
 
-  // Flush progress on page hide or unmount
+  // Flush progress on page hide or unmount only (not on every page change)
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
-        const snapshot = buildSnapshot(clampedPage);
+        const snapshot = buildSnapshotRef.current(clampedPageRef.current);
         lastSnapshotRef.current = snapshot;
-        onProgressSnapshot(snapshot, true);
+        onProgressSnapshotRef.current(snapshot, true);
       }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      onProgressSnapshot(lastSnapshotRef.current, true);
+      onProgressSnapshotRef.current(lastSnapshotRef.current, true);
     };
-  }, [buildSnapshot, clampedPage, onProgressSnapshot]);
+  }, []);
 
   const activeMatchOnPage =
     activeSearchMatch && activeSearchMatch.pageNumber === clampedPage
