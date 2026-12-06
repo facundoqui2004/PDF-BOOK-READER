@@ -464,30 +464,49 @@ export function SettingsDialog({
                     <GoogleLogo className="size-5" />
                   </div>
                   <h3 className="text-sm font-semibold">
-                    Respalda tu biblioteca en Google Drive
+                    {driveSync.cloudSync.connectedEmail
+                      ? 'Reconectar tu cuenta de Google'
+                      : 'Respalda tu biblioteca en Google Drive'}
                   </h3>
                   <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
-                    Inicia sesión con tu cuenta de Google para guardar
-                    automáticamente tus PDFs, progreso de lectura, subrayados y
-                    notas en una carpeta privada de tu Drive.
+                    {driveSync.cloudSync.connectedEmail
+                      ? `Tu cuenta (${driveSync.cloudSync.connectedEmail}) está recordada, pero el permiso temporal expiró. Reconecta en un clic para seguir sincronizando.`
+                      : 'Inicia sesión con tu cuenta de Google para guardar automáticamente tus PDFs, progreso de lectura, subrayados y notas en una carpeta privada de tu Drive.'}
                   </p>
 
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="mt-5 gap-2 px-4 font-medium shadow-xs"
-                    disabled={driveSync.status === 'syncing'}
-                    onClick={() => void driveSync.signInWithGoogle()}
-                  >
-                    {driveSync.status === 'syncing' ? (
-                      <RefreshCw className="size-4 animate-spin text-primary" />
-                    ) : (
-                      <GoogleLogo className="size-4" />
+                  <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="gap-2 px-4 font-medium shadow-xs"
+                      disabled={driveSync.status === 'syncing'}
+                      onClick={() => void driveSync.signInWithGoogle()}
+                    >
+                      {driveSync.status === 'syncing' ? (
+                        <RefreshCw className="size-4 animate-spin text-primary" />
+                      ) : (
+                        <GoogleLogo className="size-4" />
+                      )}
+                      {driveSync.status === 'syncing'
+                        ? 'Conectando...'
+                        : driveSync.cloudSync.connectedEmail
+                          ? 'Reconectar con Google'
+                          : 'Iniciar sesión con Google'}
+                    </Button>
+
+                    {driveSync.cloudSync.connectedEmail && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="text-xs text-muted-foreground"
+                        disabled={driveSync.status === 'syncing'}
+                        onClick={() => void driveSync.signOut()}
+                      >
+                        Usar otra cuenta
+                      </Button>
                     )}
-                    {driveSync.status === 'syncing'
-                      ? 'Conectando...'
-                      : 'Iniciar sesión con Google'}
-                  </Button>
+                  </div>
 
                   {driveSync.lastError && (
                     <p className="mt-3 text-xs text-destructive">

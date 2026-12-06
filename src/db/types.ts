@@ -13,12 +13,20 @@ export interface ReadingProgress {
   percentage: number;
 }
 
+export interface FolderRecord {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface DocumentRecord {
   id: string;
   title: string;
   fileName: string;
   fileSize: number;
   pageCount: number;
+  folderId?: string;
   coverBlob?: Blob;
   progress: ReadingProgress;
   createdAt: number;
@@ -51,7 +59,7 @@ export interface HighlightRecord {
 
 export interface SyncTombstoneRecord {
   id: string;
-  entityType: 'document' | 'highlight';
+  entityType: 'document' | 'highlight' | 'folder';
   deletedAt: number;
 }
 

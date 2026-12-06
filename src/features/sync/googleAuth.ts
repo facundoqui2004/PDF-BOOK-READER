@@ -5,12 +5,17 @@ const DRIVE_SCOPES = [
   'https://www.googleapis.com/auth/userinfo.profile',
 ].join(' ');
 
-const SESSION_TOKEN_KEY = 'folio_gdrive_token';
+export const GOOGLE_TOKEN_STORAGE_KEY = 'folio_gdrive_token';
 
 interface StoredToken {
   accessToken: string;
   expiresAt: number;
   clientId: string;
+}
+
+export interface CachedGoogleTokenInfo {
+  accessToken: string;
+  expiresAt: number;
 }
 
 interface GoogleTokenResponse {
@@ -21,7 +26,10 @@ interface GoogleTokenResponse {
 }
 
 interface GoogleTokenClient {
-  requestAccessToken: (overrideConfig?: { prompt?: string }) => void;
+  requestAccessToken: (overrideConfig?: {
+    prompt?: string;
+    hint?: string;
+  }) => void;
 }
 
 interface GoogleAccountsNamespace {
@@ -29,6 +37,7 @@ interface GoogleAccountsNamespace {
     initTokenClient: (config: {
       client_id: string;
       scope: string;
+      hint?: string;
       callback: (response: GoogleTokenResponse) => void;
       error_callback?: (err: { type?: string; message?: string }) => void;
     }) => GoogleTokenClient;
@@ -85,33 +94,67 @@ export function loadGoogleIdentityScript(): Promise<void> {
   return gisLoadPromise;
 }
 
-export function getCachedGoogleToken(clientId: string): string | null {
+function readStoredToken(): StoredToken | null {
   try {
-    const raw = sessionStorage.getItem(SESSION_TOKEN_KEY);
+    const raw =
+      localStorage.getItem(GOOGLE_TOKEN_STORAGE_KEY) ??
+      sessionStorage.getItem(GOOGLE_TOKEN_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredToken;
-    // Require at least 90s remaining before expiry
-    if (
-      parsed.clientId === clientId &&
-      parsed.accessToken &&
-      parsed.expiresAt - Date.now() > 90_000
-    ) {
-      return parsed.accessToken;
+    // Migrate legacy sessionStorage token to localStorage once
+    if (!localStorage.getItem(GOOGLE_TOKEN_STORAGE_KEY)) {
+      localStorage.setItem(GOOGLE_TOKEN_STORAGE_KEY, raw);
+      sessionStorage.removeItem(GOOGLE_TOKEN_STORAGE_KEY);
     }
-    sessionStorage.removeItem(SESSION_TOKEN_KEY);
-    return null;
+    return parsed;
   } catch {
     return null;
   }
 }
 
+export function getCachedGoogleTokenInfo(
+  clientId: string,
+): CachedGoogleTokenInfo | null {
+  const parsed = readStoredToken();
+  if (!parsed) return null;
+
+  // Require at least 90s remaining before expiry
+  if (
+    parsed.clientId === clientId &&
+    parsed.accessToken &&
+    parsed.expiresAt - Date.now() > 90_000
+  ) {
+    return {
+      accessToken: parsed.accessToken,
+      expiresAt: parsed.expiresAt,
+    };
+  }
+
+  clearCachedGoogleToken();
+  return null;
+}
+
+export function getCachedGoogleToken(clientId: string): string | null {
+  return getCachedGoogleTokenInfo(clientId)?.accessToken ?? null;
+}
+
 export function clearCachedGoogleToken(): void {
-  sessionStorage.removeItem(SESSION_TOKEN_KEY);
+  try {
+    localStorage.removeItem(GOOGLE_TOKEN_STORAGE_KEY);
+    sessionStorage.removeItem(GOOGLE_TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage access errors
+  }
 }
 
 export async function requestGoogleAccessToken(
   clientId: string,
-  options: { interactive?: boolean; forceConsent?: boolean } = {},
+  options: {
+    interactive?: boolean;
+    forceConsent?: boolean;
+    forceRefresh?: boolean;
+    hint?: string;
+  } = {},
 ): Promise<string> {
   const trimmedClientId = clientId.trim();
   if (!trimmedClientId) {
@@ -121,7 +164,7 @@ export async function requestGoogleAccessToken(
   }
 
   const cached = getCachedGoogleToken(trimmedClientId);
-  if (cached && !options.forceConsent) {
+  if (cached && !options.forceConsent && !options.forceRefresh) {
     return cached;
   }
 
@@ -132,13 +175,41 @@ export async function requestGoogleAccessToken(
     throw new Error('Google Identity Services no está disponible.');
   }
 
+  const trimmedHint = options.hint?.trim() || undefined;
+
   return new Promise<string>((resolve, reject) => {
+    let settled = false;
+    let timeoutId: number | null = null;
+
+    const finishResolve = (token: string) => {
+      if (settled) return;
+      settled = true;
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+      resolve(token);
+    };
+
+    const finishReject = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+      reject(err);
+    };
+
+    if (options.interactive === false) {
+      timeoutId = window.setTimeout(() => {
+        finishReject(
+          new Error('La renovación silenciosa de Google excedió el tiempo de espera.'),
+        );
+      }, 12_000);
+    }
+
     const tokenClient = oauth2.initTokenClient({
       client_id: trimmedClientId,
       scope: DRIVE_SCOPES,
+      hint: trimmedHint,
       callback: (response) => {
         if (response.error || !response.access_token) {
-          reject(
+          finishReject(
             new Error(
               response.error_description ||
                 response.error ||
@@ -154,11 +225,16 @@ export async function requestGoogleAccessToken(
           expiresAt: Date.now() + expiresInSec * 1000,
           clientId: trimmedClientId,
         };
-        sessionStorage.setItem(SESSION_TOKEN_KEY, JSON.stringify(stored));
-        resolve(response.access_token);
+        try {
+          localStorage.setItem(GOOGLE_TOKEN_STORAGE_KEY, JSON.stringify(stored));
+          sessionStorage.removeItem(GOOGLE_TOKEN_STORAGE_KEY);
+        } catch {
+          // Ignore quota/private-mode storage failures; token still works in memory
+        }
+        finishResolve(response.access_token);
       },
       error_callback: (err) => {
-        reject(
+        finishReject(
           new Error(
             err.message ||
               (err.type === 'popup_closed'
@@ -171,11 +247,14 @@ export async function requestGoogleAccessToken(
 
     const prompt = options.forceConsent
       ? 'consent select_account'
-      : options.interactive === false
+      : options.interactive === false || trimmedHint
         ? ''
         : 'select_account';
 
-    tokenClient.requestAccessToken({ prompt });
+    tokenClient.requestAccessToken({
+      prompt,
+      ...(trimmedHint ? { hint: trimmedHint } : {}),
+    });
   });
 }
 

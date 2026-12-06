@@ -3,6 +3,7 @@ import { settingsRepo } from '@/db/repositories/settings.repo';
 import type {
   DocumentRecord,
   FitMode,
+  FolderRecord,
   HighlightRecord,
   ThemeMode,
   TranslationProviderId,
@@ -38,8 +39,10 @@ interface RemoteSyncState {
   updatedAt: number;
   documents: SyncedDocumentMeta[];
   highlights: HighlightRecord[];
+  folders?: FolderRecord[];
   deletedDocumentIds: Record<string, number>;
   deletedHighlightIds: Record<string, number>;
+  deletedFolderIds?: Record<string, number>;
   preferences?: SyncedPreferences;
 }
 
@@ -91,13 +94,19 @@ export async function runGoogleDriveSync(
   }
 
   // Load local Dexie state
-  const [localDocs, localHighlights, localTombstones, localSettings] =
-    await Promise.all([
-      db.documents.toArray(),
-      db.highlights.toArray(),
-      db.syncTombstones.toArray(),
-      settingsRepo.get(),
-    ]);
+  const [
+    localDocs,
+    localHighlights,
+    localFolders,
+    localTombstones,
+    localSettings,
+  ] = await Promise.all([
+    db.documents.toArray(),
+    db.highlights.toArray(),
+    db.folders.toArray(),
+    db.syncTombstones.toArray(),
+    settingsRepo.get(),
+  ]);
 
   // 1. Merge tombstones (latest deletion wins)
   const mergedDeletedDocs: Record<string, number> = {
@@ -106,11 +115,19 @@ export async function runGoogleDriveSync(
   const mergedDeletedHighlights: Record<string, number> = {
     ...(remoteState?.deletedHighlightIds ?? {}),
   };
+  const mergedDeletedFolders: Record<string, number> = {
+    ...(remoteState?.deletedFolderIds ?? {}),
+  };
 
   for (const t of localTombstones) {
     if (t.entityType === 'document') {
       mergedDeletedDocs[t.id] = Math.max(
         mergedDeletedDocs[t.id] ?? 0,
+        t.deletedAt,
+      );
+    } else if (t.entityType === 'folder') {
+      mergedDeletedFolders[t.id] = Math.max(
+        mergedDeletedFolders[t.id] ?? 0,
         t.deletedAt,
       );
     } else {
@@ -120,6 +137,41 @@ export async function runGoogleDriveSync(
       );
     }
   }
+
+  // 1b. Merge folders (updatedAt wins unless deleted after updatedAt)
+  const localFolderMap = new Map(localFolders.map((f) => [f.id, f]));
+  const remoteFolderMap = new Map(
+    (remoteState?.folders ?? []).map((f) => [f.id, f]),
+  );
+  const allFolderIds = new Set([
+    ...localFolderMap.keys(),
+    ...remoteFolderMap.keys(),
+  ]);
+
+  const mergedFolders: FolderRecord[] = [];
+  const foldersToDeleteLocally: string[] = [];
+
+  for (const fId of allFolderIds) {
+    const localF = localFolderMap.get(fId);
+    const remoteF = remoteFolderMap.get(fId);
+    const candidate =
+      localF && remoteF
+        ? localF.updatedAt >= remoteF.updatedAt
+          ? localF
+          : remoteF
+        : (localF ?? remoteF);
+
+    if (!candidate) continue;
+
+    const deletedAt = mergedDeletedFolders[fId] ?? 0;
+    if (deletedAt > candidate.updatedAt) {
+      if (localF) foldersToDeleteLocally.push(fId);
+      continue;
+    }
+
+    mergedFolders.push(candidate);
+  }
+  const validFolderIds = new Set(mergedFolders.map((f) => f.id));
 
   // 2. Merge documents (lastOpenedAt wins unless deleted after lastOpenedAt)
   const localDocMap = new Map(localDocs.map((d) => [d.id, d]));
@@ -281,14 +333,18 @@ export async function runGoogleDriveSync(
     mergedHighlights.push(candidate);
   }
 
+  // Sanitize folder references on merged documents in case a folder was deleted
+  const sanitizedMergedDocs: SyncedDocumentMeta[] = mergedDocs.map((doc) =>
+    doc.folderId && !validFolderIds.has(doc.folderId)
+      ? { ...doc, folderId: undefined }
+      : doc,
+  );
+
   // 6. Apply merged state atomically to local IndexedDB
   onProgress?.('Actualizando biblioteca local...');
   await db.transaction(
     'rw',
-    db.documents,
-    db.documentFiles,
-    db.highlights,
-    db.syncTombstones,
+    [db.documents, db.documentFiles, db.highlights, db.folders, db.syncTombstones],
     async () => {
       for (const delDocId of docsToDeleteLocally) {
         await db.documents.delete(delDocId);
@@ -300,7 +356,15 @@ export async function runGoogleDriveSync(
         await db.highlights.bulkDelete(highlightsToDeleteLocally);
       }
 
-      const docsToPut: DocumentRecord[] = mergedDocs.map((meta) => ({
+      if (foldersToDeleteLocally.length > 0) {
+        await db.folders.bulkDelete(foldersToDeleteLocally);
+      }
+
+      if (mergedFolders.length > 0) {
+        await db.folders.bulkPut(mergedFolders);
+      }
+
+      const docsToPut: DocumentRecord[] = sanitizedMergedDocs.map((meta) => ({
         ...meta,
         coverBlob:
           downloadedCovers.get(meta.id) ?? localDocMap.get(meta.id)?.coverBlob,
@@ -356,10 +420,12 @@ export async function runGoogleDriveSync(
   const nextRemoteState: RemoteSyncState = {
     schemaVersion: 1,
     updatedAt: syncedAt,
-    documents: mergedDocs,
+    documents: sanitizedMergedDocs,
     highlights: mergedHighlights,
+    folders: mergedFolders,
     deletedDocumentIds: mergedDeletedDocs,
     deletedHighlightIds: mergedDeletedHighlights,
+    deletedFolderIds: mergedDeletedFolders,
     preferences: nextPreferences,
   };
 

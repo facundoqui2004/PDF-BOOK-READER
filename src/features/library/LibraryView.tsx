@@ -2,12 +2,18 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   BookOpen,
+  Folder,
+  FolderOpen,
+  FolderPlus,
   Loader2,
   Moon,
+  MoreHorizontal,
+  Pencil,
   ScrollText,
   Search,
   Settings,
   Sun,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -21,6 +27,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -36,18 +49,30 @@ import {
 } from '@/components/ui/tooltip';
 import { db } from '@/db/db';
 import { documentsRepo } from '@/db/repositories/documents.repo';
-import type { DocumentRecord } from '@/db/types';
+import { foldersRepo } from '@/db/repositories/folders.repo';
+import type { DocumentRecord, FolderRecord } from '@/db/types';
 import type { SettingsTabId } from '@/features/settings/SettingsDialog';
 import { GoogleAccountButton } from '@/features/sync/components/GoogleAccountButton';
-import { DocumentCard } from './components/DocumentCard';
+import { DocumentCard, FOLIO_DOC_DRAG_MIME } from './components/DocumentCard';
 import { StorageIndicator } from './components/StorageIndicator';
 import { useDocumentImport } from './hooks/useDocumentImport';
 
 type SortOption = 'recent' | 'title' | 'progress';
+type FolderFilter = 'all' | 'uncategorized' | string;
+
+type FolderDialogState =
+  | { type: 'create'; assignDoc?: DocumentRecord }
+  | { type: 'rename'; folder: FolderRecord }
+  | null;
 
 interface LibraryViewProps {
   onOpenDocument: (documentId: string) => void;
   onOpenSettings?: (tab?: SettingsTabId) => void;
+}
+
+function isFileDragEvent(e: React.DragEvent): boolean {
+  const types = Array.from(e.dataTransfer.types ?? []);
+  return types.includes('Files') && !types.includes(FOLIO_DOC_DRAG_MIME);
 }
 
 export function LibraryView({
@@ -60,18 +85,30 @@ export function LibraryView({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('recent');
+  const [selectedFolder, setSelectedFolder] = useState<FolderFilter>('all');
   const [isDragging, setIsDragging] = useState(false);
+  const [dragOverFolderTarget, setDragOverFolderTarget] = useState<
+    string | null
+  >(null);
   const dragCounterRef = useRef(0);
 
   const [docToDelete, setDocToDelete] = useState<DocumentRecord | null>(null);
   const [docToRename, setDocToRename] = useState<DocumentRecord | null>(null);
   const [renameValue, setRenameValue] = useState('');
 
+  const [folderDialog, setFolderDialog] = useState<FolderDialogState>(null);
+  const [folderNameInput, setFolderNameInput] = useState('');
+  const [folderToDelete, setFolderToDelete] = useState<FolderRecord | null>(
+    null,
+  );
+
   const documents = useLiveQuery(
     () => db.documents.orderBy('lastOpenedAt').reverse().toArray(),
     [],
     undefined,
   );
+
+  const folders = useLiveQuery(() => foldersRepo.list(), [], []);
 
   const highlightCounts = useLiveQuery(async () => {
     const all = await db.highlights.toArray();
@@ -82,16 +119,53 @@ export function LibraryView({
     return map;
   }, []);
 
+  const folderMap = useMemo(
+    () => new Map(folders.map((f) => [f.id, f])),
+    [folders],
+  );
+
+  const activeFolder: FolderFilter =
+    selectedFolder !== 'all' &&
+    selectedFolder !== 'uncategorized' &&
+    !folderMap.has(selectedFolder)
+      ? 'all'
+      : selectedFolder;
+
+  const activeFolderRecord =
+    activeFolder !== 'all' && activeFolder !== 'uncategorized'
+      ? (folderMap.get(activeFolder) ?? null)
+      : null;
+
+  const { folderCounts, uncategorizedCount } = useMemo(() => {
+    const counts = new Map<string, number>();
+    let uncategorized = 0;
+    for (const doc of documents ?? []) {
+      if (doc.folderId && folderMap.has(doc.folderId)) {
+        counts.set(doc.folderId, (counts.get(doc.folderId) ?? 0) + 1);
+      } else {
+        uncategorized += 1;
+      }
+    }
+    return { folderCounts: counts, uncategorizedCount: uncategorized };
+  }, [documents, folderMap]);
+
   const filteredDocuments = useMemo(() => {
     if (!documents) return [];
     const q = searchQuery.trim().toLowerCase();
-    const filtered = q
-      ? documents.filter(
-          (d) =>
-            d.title.toLowerCase().includes(q) ||
-            d.fileName.toLowerCase().includes(q),
-        )
-      : [...documents];
+
+    const filtered = documents.filter((d) => {
+      if (activeFolder === 'uncategorized') {
+        if (d.folderId && folderMap.has(d.folderId)) return false;
+      } else if (activeFolder !== 'all') {
+        if (d.folderId !== activeFolder) return false;
+      }
+
+      if (!q) return true;
+      return (
+        d.title.toLowerCase().includes(q) ||
+        d.fileName.toLowerCase().includes(q)
+      );
+    });
 
     if (sortBy === 'title') {
       filtered.sort((a, b) => a.title.localeCompare(b.title, 'es'));
@@ -101,9 +175,21 @@ export function LibraryView({
       filtered.sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
     }
     return filtered;
-  }, [documents, searchQuery, sortBy]);
+  }, [documents, searchQuery, sortBy, activeFolder, folderMap]);
+
+  const handleImportFiles = useCallback(
+    async (files: FileList | File[]) => {
+      const targetFolderId = activeFolderRecord?.id;
+      await importFiles(
+        files,
+        targetFolderId ? { folderId: targetFolderId } : undefined,
+      );
+    },
+    [importFiles, activeFolderRecord?.id],
+  );
 
   const handleDragEnter = useCallback((e: React.DragEvent) => {
+    if (!isFileDragEvent(e)) return;
     e.preventDefault();
     e.stopPropagation();
     dragCounterRef.current += 1;
@@ -113,6 +199,7 @@ export function LibraryView({
   }, []);
 
   const handleDragLeave = useCallback((e: React.DragEvent) => {
+    if (!isFileDragEvent(e)) return;
     e.preventDefault();
     e.stopPropagation();
     dragCounterRef.current -= 1;
@@ -123,22 +210,100 @@ export function LibraryView({
   }, []);
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
+    if (!isFileDragEvent(e)) return;
     e.preventDefault();
     e.stopPropagation();
   }, []);
 
   const handleDrop = useCallback(
     async (e: React.DragEvent) => {
+      if (!isFileDragEvent(e)) return;
       e.preventDefault();
       e.stopPropagation();
       dragCounterRef.current = 0;
       setIsDragging(false);
       if (e.dataTransfer.files?.length) {
-        await importFiles(e.dataTransfer.files);
+        await handleImportFiles(e.dataTransfer.files);
       }
     },
-    [importFiles],
+    [handleImportFiles],
   );
+
+  const handleMoveDocToFolder = useCallback(
+    async (doc: DocumentRecord, folderId: string | undefined) => {
+      if ((doc.folderId ?? undefined) === folderId) return;
+      await documentsRepo.setFolder(doc.id, folderId);
+      if (folderId) {
+        const folderName = folderMap.get(folderId)?.name ?? 'la carpeta';
+        toast.success(`"${doc.title}" movido a "${folderName}".`);
+      } else {
+        toast.success(`"${doc.title}" quitado de la carpeta.`);
+      }
+    },
+    [folderMap],
+  );
+
+  const handleDropDocOnFolder = useCallback(
+    async (e: React.DragEvent, targetFolderId: string | undefined) => {
+      const docId = e.dataTransfer.getData(FOLIO_DOC_DRAG_MIME);
+      setDragOverFolderTarget(null);
+      if (!docId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const doc = documents?.find((d) => d.id === docId);
+      if (!doc) return;
+      await handleMoveDocToFolder(doc, targetFolderId);
+    },
+    [documents, handleMoveDocToFolder],
+  );
+
+  const openCreateFolderDialog = (assignDoc?: DocumentRecord) => {
+    setFolderNameInput('');
+    setFolderDialog({ type: 'create', assignDoc });
+  };
+
+  const openRenameFolderDialog = (folder: FolderRecord) => {
+    setFolderNameInput(folder.name);
+    setFolderDialog({ type: 'rename', folder });
+  };
+
+  const handleSubmitFolderDialog = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = folderNameInput.trim();
+    if (!folderDialog || !trimmed) return;
+
+    if (folderDialog.type === 'create') {
+      const created = await foldersRepo.create(trimmed);
+      if (folderDialog.assignDoc) {
+        await documentsRepo.setFolder(folderDialog.assignDoc.id, created.id);
+        toast.success(
+          `Carpeta "${created.name}" creada y "${folderDialog.assignDoc.title}" movido a ella.`,
+        );
+      } else {
+        setSelectedFolder(created.id);
+        toast.success(`Carpeta "${created.name}" creada.`);
+      }
+    } else {
+      await foldersRepo.rename(folderDialog.folder.id, trimmed);
+      toast.success(`Carpeta renombrada a "${trimmed}".`);
+    }
+
+    setFolderDialog(null);
+    setFolderNameInput('');
+  };
+
+  const handleConfirmDeleteFolder = async () => {
+    if (!folderToDelete) return;
+    const name = folderToDelete.name;
+    await foldersRepo.remove(folderToDelete.id);
+    if (selectedFolder === folderToDelete.id) {
+      setSelectedFolder('all');
+    }
+    setFolderToDelete(null);
+    toast.success(
+      `Carpeta "${name}" eliminada. Sus PDFs siguen disponibles en "Sin carpeta".`,
+    );
+  };
 
   const handleConfirmDelete = async () => {
     if (!docToDelete) return;
@@ -165,6 +330,9 @@ export function LibraryView({
         ? 'Tema Sepia'
         : 'Tema Claro';
 
+  const hasLibraryContent =
+    (documents && documents.length > 0) || folders.length > 0;
+
   return (
     <div
       className="relative flex min-h-screen flex-col bg-background text-foreground"
@@ -182,7 +350,7 @@ export function LibraryView({
         className="hidden"
         onChange={async (e) => {
           if (e.target.files?.length) {
-            await importFiles(e.target.files);
+            await handleImportFiles(e.target.files);
             e.target.value = '';
           }
         }}
@@ -258,7 +426,7 @@ export function LibraryView({
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6">
+      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6">
         {/* Import progress banner */}
         {importStatus.isImporting && (
           <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3 text-sm shadow-xs">
@@ -270,6 +438,162 @@ export function LibraryView({
           </div>
         )}
 
+        {/* Folders filter bar (optional grouping) */}
+        {hasLibraryContent && (
+          <section
+            aria-label="Carpetas de biblioteca"
+            className="flex flex-wrap items-center gap-2"
+          >
+            <Button
+              type="button"
+              size="sm"
+              variant={activeFolder === 'all' ? 'default' : 'outline'}
+              className="h-8 gap-1.5 rounded-full px-3 text-xs"
+              onClick={() => setSelectedFolder('all')}
+            >
+              <span>Todos</span>
+              <span className="text-[11px] opacity-75 tabular-nums">
+                {documents?.length ?? 0}
+              </span>
+            </Button>
+
+            {folders.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                variant={
+                  activeFolder === 'uncategorized' ? 'default' : 'outline'
+                }
+                className={`h-8 gap-1.5 rounded-full px-3 text-xs transition-all ${
+                  dragOverFolderTarget === 'uncategorized'
+                    ? 'ring-2 ring-primary bg-primary/10'
+                    : ''
+                }`}
+                onClick={() => setSelectedFolder('uncategorized')}
+                onDragOver={(e) => {
+                  if (
+                    Array.from(e.dataTransfer.types ?? []).includes(
+                      FOLIO_DOC_DRAG_MIME,
+                    )
+                  ) {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    setDragOverFolderTarget('uncategorized');
+                  }
+                }}
+                onDragLeave={() =>
+                  setDragOverFolderTarget((prev) =>
+                    prev === 'uncategorized' ? null : prev,
+                  )
+                }
+                onDrop={(e) => void handleDropDocOnFolder(e, undefined)}
+              >
+                <span>Sin carpeta</span>
+                <span className="text-[11px] opacity-75 tabular-nums">
+                  {uncategorizedCount}
+                </span>
+              </Button>
+            )}
+
+            {folders.map((folder) => {
+              const isSelected = activeFolder === folder.id;
+              const isDropHover = dragOverFolderTarget === folder.id;
+              const count = folderCounts.get(folder.id) ?? 0;
+
+              return (
+                <div
+                  key={folder.id}
+                  className={`inline-flex h-8 items-center rounded-full border text-xs transition-all ${
+                    isSelected
+                      ? 'border-primary bg-primary text-primary-foreground shadow-xs'
+                      : 'border-input bg-background text-foreground hover:bg-accent/60'
+                  } ${
+                    isDropHover ? 'ring-2 ring-primary bg-primary/15' : ''
+                  }`}
+                  onDragOver={(e) => {
+                    if (
+                      Array.from(e.dataTransfer.types ?? []).includes(
+                        FOLIO_DOC_DRAG_MIME,
+                      )
+                    ) {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      setDragOverFolderTarget(folder.id);
+                    }
+                  }}
+                  onDragLeave={() =>
+                    setDragOverFolderTarget((prev) =>
+                      prev === folder.id ? null : prev,
+                    )
+                  }
+                  onDrop={(e) => void handleDropDocOnFolder(e, folder.id)}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFolder(folder.id)}
+                    className="inline-flex h-full items-center gap-1.5 pl-3 pr-1.5 font-medium focus-visible:outline-none"
+                  >
+                    {isSelected ? (
+                      <FolderOpen className="size-3.5 shrink-0" />
+                    ) : (
+                      <Folder className="size-3.5 shrink-0 text-muted-foreground" />
+                    )}
+                    <span className="max-w-[140px] truncate">
+                      {folder.name}
+                    </span>
+                    <span className="text-[11px] opacity-75 tabular-nums">
+                      {count}
+                    </span>
+                  </button>
+
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`Opciones de la carpeta ${folder.name}`}
+                        className={`mr-1 inline-flex size-6 items-center justify-center rounded-full transition-colors ${
+                          isSelected
+                            ? 'hover:bg-primary-foreground/15'
+                            : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                        }`}
+                      >
+                        <MoreHorizontal className="size-3.5" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        onClick={() => openRenameFolderDialog(folder)}
+                      >
+                        <Pencil className="mr-2 size-4" />
+                        Renombrar carpeta
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        className="text-destructive focus:text-destructive"
+                        onClick={() => setFolderToDelete(folder)}
+                      >
+                        <Trash2 className="mr-2 size-4" />
+                        Eliminar carpeta
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              );
+            })}
+
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-8 gap-1.5 rounded-full border border-dashed border-border px-3 text-xs text-muted-foreground hover:border-primary/50 hover:text-foreground"
+              onClick={() => openCreateFolderDialog()}
+            >
+              <FolderPlus className="size-3.5" />
+              <span>Nueva carpeta</span>
+            </Button>
+          </section>
+        )}
+
         {/* Toolbar: Search & Sort */}
         {documents && documents.length > 0 && (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -278,7 +602,11 @@ export function LibraryView({
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar por título o archivo..."
+                placeholder={
+                  activeFolderRecord
+                    ? `Buscar en "${activeFolderRecord.name}"...`
+                    : 'Buscar por título o archivo...'
+                }
                 className="pl-9"
               />
             </div>
@@ -340,18 +668,68 @@ export function LibraryView({
             </Button>
           </div>
         ) : filteredDocuments.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center py-16 text-center text-muted-foreground">
-            <p className="text-sm">
-              No se encontraron PDFs que coincidan con "{searchQuery}".
-            </p>
-            <Button
-              variant="link"
-              size="sm"
-              className="mt-2"
-              onClick={() => setSearchQuery('')}
-            >
-              Limpiar búsqueda
-            </Button>
+          <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed bg-card/40 px-6 py-16 text-center text-muted-foreground">
+            {searchQuery.trim() ? (
+              <>
+                <p className="text-sm">
+                  No se encontraron PDFs que coincidan con "{searchQuery}".
+                </p>
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => setSearchQuery('')}
+                >
+                  Limpiar búsqueda
+                </Button>
+              </>
+            ) : activeFolderRecord ? (
+              <>
+                <FolderOpen className="mb-3 size-9 opacity-45" />
+                <p className="text-sm font-medium text-foreground">
+                  La carpeta "{activeFolderRecord.name}" está vacía
+                </p>
+                <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+                  Puedes importar PDFs directamente aquí, o mover documentos
+                  desde su menú (⋮) o arrastrándolos a esta carpeta.
+                </p>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="gap-1.5"
+                  >
+                    <Upload className="size-3.5" />
+                    Importar PDF aquí
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setSelectedFolder('all')}
+                  >
+                    Ver todos los PDFs
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <Folder className="mb-3 size-9 opacity-45" />
+                <p className="text-sm font-medium text-foreground">
+                  No hay documentos sin carpeta
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Todos tus PDFs están organizados en carpetas.
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="mt-4"
+                  onClick={() => setSelectedFolder('all')}
+                >
+                  Ver todos los PDFs
+                </Button>
+              </>
+            )}
           </div>
         ) : (
           <section
@@ -363,12 +741,22 @@ export function LibraryView({
                 key={doc.id}
                 document={doc}
                 highlightCount={highlightCounts?.get(doc.id) ?? 0}
+                folders={folders}
+                folderName={
+                  activeFolder === 'all' && doc.folderId
+                    ? folderMap.get(doc.folderId)?.name
+                    : undefined
+                }
                 onOpen={onOpenDocument}
                 onRename={(d) => {
                   setDocToRename(d);
                   setRenameValue(d.title);
                 }}
                 onDelete={(d) => setDocToDelete(d)}
+                onMoveToFolder={(d, folderId) =>
+                  void handleMoveDocToFolder(d, folderId)
+                }
+                onCreateFolderForDoc={(d) => openCreateFolderDialog(d)}
               />
             ))}
           </section>
@@ -380,7 +768,11 @@ export function LibraryView({
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-xs">
           <div className="flex flex-col items-center rounded-2xl border-2 border-dashed border-primary bg-card px-12 py-10 text-center shadow-xl">
             <Upload className="mb-3 size-10 text-primary" />
-            <p className="text-lg font-semibold">Suelta tus PDFs para importarlos</p>
+            <p className="text-lg font-semibold">
+              {activeFolderRecord
+                ? `Suelta tus PDFs para agregarlos a "${activeFolderRecord.name}"`
+                : 'Suelta tus PDFs para importarlos'}
+            </p>
             <p className="mt-1 text-sm text-muted-foreground">
               Se guardarán localmente en IndexedDB para lectura offline
             </p>
@@ -388,7 +780,88 @@ export function LibraryView({
         </div>
       )}
 
-      {/* Delete confirmation dialog */}
+      {/* Create / Rename folder dialog */}
+      <Dialog
+        open={Boolean(folderDialog)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setFolderDialog(null);
+            setFolderNameInput('');
+          }
+        }}
+      >
+        <DialogContent>
+          <form onSubmit={handleSubmitFolderDialog}>
+            <DialogHeader>
+              <DialogTitle>
+                {folderDialog?.type === 'rename'
+                  ? 'Renombrar carpeta'
+                  : 'Nueva carpeta'}
+              </DialogTitle>
+              <DialogDescription>
+                {folderDialog?.type === 'rename'
+                  ? 'Cambia el nombre de la carpeta.'
+                  : folderDialog?.assignDoc
+                    ? `Crea una carpeta para guardar "${folderDialog.assignDoc.title}".`
+                    : 'Crea una carpeta para agrupar tus PDFs por tema, materia o proyecto.'}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="py-4">
+              <Input
+                value={folderNameInput}
+                onChange={(e) => setFolderNameInput(e.target.value)}
+                placeholder="Ej: Facultad, Novelas, Trabajo..."
+                autoFocus
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setFolderDialog(null);
+                  setFolderNameInput('');
+                }}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={!folderNameInput.trim()}>
+                {folderDialog?.type === 'rename'
+                  ? 'Guardar'
+                  : 'Crear carpeta'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete folder confirmation dialog */}
+      <Dialog
+        open={Boolean(folderToDelete)}
+        onOpenChange={(open) => !open && setFolderToDelete(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Eliminar carpeta</DialogTitle>
+            <DialogDescription>
+              ¿Seguro que deseas eliminar la carpeta{' '}
+              <strong>"{folderToDelete?.name}"</strong>? Los PDFs dentro de ella
+              no se borrarán; quedarán disponibles en{' '}
+              <strong>Sin carpeta</strong>.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setFolderToDelete(null)}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" onClick={handleConfirmDeleteFolder}>
+              Eliminar carpeta
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete document confirmation dialog */}
       <Dialog
         open={Boolean(docToDelete)}
         onOpenChange={(open) => !open && setDocToDelete(null)}
@@ -414,7 +887,7 @@ export function LibraryView({
         </DialogContent>
       </Dialog>
 
-      {/* Rename dialog */}
+      {/* Rename document dialog */}
       <Dialog
         open={Boolean(docToRename)}
         onOpenChange={(open) => !open && setDocToRename(null)}

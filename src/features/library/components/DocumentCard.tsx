@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import {
+  Check,
   Clock,
   FileText,
+  Folder,
+  FolderInput,
+  FolderPlus,
   MoreVertical,
   Pencil,
   Trash2,
@@ -12,26 +16,40 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuPortal,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import type { DocumentRecord } from '@/db/types';
+import type { DocumentRecord, FolderRecord } from '@/db/types';
 import { formatFileSize, formatLastOpened } from '@/lib/format';
+
+export const FOLIO_DOC_DRAG_MIME = 'application/x-folio-doc-id';
 
 interface DocumentCardProps {
   document: DocumentRecord;
   highlightCount?: number;
+  folders?: FolderRecord[];
+  folderName?: string;
   onOpen: (id: string) => void;
   onRename: (doc: DocumentRecord) => void;
   onDelete: (doc: DocumentRecord) => void;
+  onMoveToFolder?: (doc: DocumentRecord, folderId: string | undefined) => void;
+  onCreateFolderForDoc?: (doc: DocumentRecord) => void;
 }
 
 export function DocumentCard({
   document: doc,
   highlightCount = 0,
+  folders = [],
+  folderName,
   onOpen,
   onRename,
   onDelete,
+  onMoveToFolder,
+  onCreateFolderForDoc,
 }: DocumentCardProps) {
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
 
@@ -51,6 +69,12 @@ export function DocumentCard({
 
   return (
     <article
+      draggable={Boolean(onMoveToFolder)}
+      onDragStart={(e) => {
+        if (!onMoveToFolder) return;
+        e.dataTransfer.setData(FOLIO_DOC_DRAG_MIME, doc.id);
+        e.dataTransfer.effectAllowed = 'move';
+      }}
       onClick={() => onOpen(doc.id)}
       role="button"
       tabIndex={0}
@@ -69,6 +93,7 @@ export function DocumentCard({
             src={coverUrl}
             alt={`Portada de ${doc.title}`}
             loading="lazy"
+            draggable={false}
             className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
           />
         ) : (
@@ -107,6 +132,61 @@ export function DocumentCard({
                 <Pencil className="mr-2 size-4" />
                 Renombrar
               </DropdownMenuItem>
+
+              {onMoveToFolder && (
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <FolderInput className="mr-2 size-4" />
+                    Mover a carpeta
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuPortal>
+                    <DropdownMenuSubContent className="w-48">
+                      <DropdownMenuItem
+                        onClick={() => onMoveToFolder(doc, undefined)}
+                      >
+                        <Check
+                          className={`mr-2 size-4 ${
+                            !doc.folderId ? 'opacity-100' : 'opacity-0'
+                          }`}
+                        />
+                        <span className="truncate">Sin carpeta</span>
+                      </DropdownMenuItem>
+
+                      {folders.length > 0 && <DropdownMenuSeparator />}
+
+                      {folders.map((folder) => (
+                        <DropdownMenuItem
+                          key={folder.id}
+                          onClick={() => onMoveToFolder(doc, folder.id)}
+                        >
+                          <Check
+                            className={`mr-2 size-4 shrink-0 ${
+                              doc.folderId === folder.id
+                                ? 'opacity-100'
+                                : 'opacity-0'
+                            }`}
+                          />
+                          <Folder className="mr-1.5 size-3.5 shrink-0 text-muted-foreground" />
+                          <span className="truncate">{folder.name}</span>
+                        </DropdownMenuItem>
+                      ))}
+
+                      {onCreateFolderForDoc && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onClick={() => onCreateFolderForDoc(doc)}
+                          >
+                            <FolderPlus className="mr-2 size-4 text-primary" />
+                            Nueva carpeta...
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuPortal>
+                </DropdownMenuSub>
+              )}
+
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 className="text-destructive focus:text-destructive"
@@ -144,6 +224,14 @@ export function DocumentCard({
             Pág. {doc.progress.currentPage} de {doc.pageCount} ·{' '}
             {formatFileSize(doc.fileSize)}
           </p>
+          {folderName && (
+            <div className="pt-0.5">
+              <span className="inline-flex max-w-full items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                <Folder className="size-3 shrink-0" />
+                <span className="truncate">{folderName}</span>
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center justify-between pt-1 text-[11px] text-muted-foreground">

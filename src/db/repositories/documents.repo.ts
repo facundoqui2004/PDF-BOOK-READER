@@ -10,6 +10,7 @@ export interface CreateDocumentInput {
   fileName: string;
   fileSize: number;
   pageCount: number;
+  folderId?: string;
   coverBlob?: Blob;
   blob: Blob;
   initialProgress?: Partial<ReadingProgress>;
@@ -42,6 +43,7 @@ export const documentsRepo = {
       fileName: input.fileName,
       fileSize: input.fileSize,
       pageCount: input.pageCount,
+      folderId: input.folderId,
       coverBlob: input.coverBlob,
       progress: {
         ...DEFAULT_READING_PROGRESS,
@@ -95,6 +97,14 @@ export const documentsRepo = {
     if (!trimmed) return;
     await db.documents.update(id, {
       title: trimmed,
+      lastOpenedAt: Date.now(),
+    });
+    notifyLocalChange();
+  },
+
+  async setFolder(id: string, folderId: string | undefined): Promise<void> {
+    await db.documents.update(id, {
+      folderId,
       lastOpenedAt: Date.now(),
     });
     notifyLocalChange();

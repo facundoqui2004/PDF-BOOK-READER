@@ -71,6 +71,11 @@ export function GoogleAccountButton({
     ? `https://drive.google.com/drive/folders/${cloudSync.rootFolderId}`
     : null;
 
+  const displayName =
+    cloudSync.connectedName || cloudSync.connectedEmail || 'Cuenta Google';
+  const initial = displayName.charAt(0).toUpperCase();
+  const hasRememberedAccount = Boolean(cloudSync.connectedEmail);
+
   if (!isSignedIn) {
     return (
       <Tooltip>
@@ -81,11 +86,36 @@ export function GoogleAccountButton({
             size={compact ? 'icon' : 'sm'}
             disabled={status === 'syncing'}
             onClick={() => void signInWithGoogle()}
-            className={compact ? 'size-8' : 'h-8 gap-2 px-3 text-xs font-medium'}
-            aria-label="Iniciar sesión con Google"
+            className={
+              hasRememberedAccount
+                ? compact
+                  ? 'relative size-8 rounded-full p-0'
+                  : 'relative h-8 gap-2 rounded-full pl-1 pr-2.5 text-xs font-medium'
+                : compact
+                  ? 'size-8'
+                  : 'h-8 gap-2 px-3 text-xs font-medium'
+            }
+            aria-label={
+              hasRememberedAccount
+                ? `Reconectar cuenta Google: ${displayName}`
+                : 'Iniciar sesión con Google'
+            }
           >
             {status === 'syncing' ? (
               <RefreshCw className="size-3.5 animate-spin text-primary" />
+            ) : hasRememberedAccount ? (
+              cloudSync.connectedPicture ? (
+                <img
+                  src={cloudSync.connectedPicture}
+                  alt={displayName}
+                  referrerPolicy="no-referrer"
+                  className="size-6 rounded-full object-cover opacity-80"
+                />
+              ) : (
+                <span className="flex size-6 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-foreground">
+                  {initial}
+                </span>
+              )
             ) : (
               <GoogleLogo className="size-4 shrink-0" />
             )}
@@ -93,22 +123,25 @@ export function GoogleAccountButton({
               <span className="hidden sm:inline">
                 {status === 'syncing'
                   ? 'Conectando...'
-                  : 'Iniciar sesión con Google'}
+                  : hasRememberedAccount
+                    ? 'Reconectar'
+                    : 'Iniciar sesión con Google'}
               </span>
+            )}
+            {hasRememberedAccount && (
+              <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-amber-400 ring-2 ring-background" />
             )}
           </Button>
         </TooltipTrigger>
         <TooltipContent>
           {progressMessage ||
-            'Inicia sesión con Google para guardar tus PDFs y notas en tu Drive'}
+            (hasRememberedAccount
+              ? `Sesión pausada (${cloudSync.connectedEmail}). Clic para reconectar y sincronizar`
+              : 'Inicia sesión con Google para guardar tus PDFs y notas en tu Drive')}
         </TooltipContent>
       </Tooltip>
     );
   }
-
-  const displayName =
-    cloudSync.connectedName || cloudSync.connectedEmail || 'Cuenta Google';
-  const initial = displayName.charAt(0).toUpperCase();
 
   return (
     <DropdownMenu>

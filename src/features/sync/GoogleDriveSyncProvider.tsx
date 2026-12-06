@@ -17,6 +17,8 @@ import { runGoogleDriveSync, type SyncSummary } from './driveSyncService';
 import {
   clearCachedGoogleToken,
   getCachedGoogleToken,
+  getCachedGoogleTokenInfo,
+  GOOGLE_TOKEN_STORAGE_KEY,
   requestGoogleAccessToken,
   revokeGoogleAccess,
 } from './googleAuth';
@@ -45,6 +47,7 @@ const GoogleDriveSyncContext =
   createContext<GoogleDriveSyncContextValue | null>(null);
 
 const AUTO_SYNC_DEBOUNCE_MS = 4500;
+const PROACTIVE_RENEW_BEFORE_EXPIRY_MS = 4 * 60_000;
 
 export function GoogleDriveSyncProvider({ children }: { children: ReactNode }) {
   const clientId = getGoogleClientId();
@@ -55,11 +58,13 @@ export function GoogleDriveSyncProvider({ children }: { children: ReactNode }) {
   const [isSignedIn, setIsSignedIn] = useState(() =>
     Boolean(clientId && getCachedGoogleToken(clientId)),
   );
+  const [tokenVersion, setTokenVersion] = useState(0);
   const [status, setStatus] = useState<SyncStatus>('idle');
   const [progressMessage, setProgressMessage] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
 
   const isSyncingRef = useRef(false);
+  const isRenewingRef = useRef(false);
   const autoSyncTimerRef = useRef<number | null>(null);
 
   const refreshConfig = useCallback(async () => {
@@ -115,8 +120,10 @@ export function GoogleDriveSyncProvider({ children }: { children: ReactNode }) {
         const token = await requestGoogleAccessToken(clientId, {
           interactive: options.interactive ?? true,
           forceConsent: options.forceConsent ?? false,
+          hint: settings.cloudSync.connectedEmail,
         });
         setIsSignedIn(true);
+        setTokenVersion((v) => v + 1);
 
         if (
           !settings.cloudSync.connectedEmail ||
@@ -171,6 +178,7 @@ export function GoogleDriveSyncProvider({ children }: { children: ReactNode }) {
         if (message.includes('expiró') || message.includes('401')) {
           clearCachedGoogleToken();
           setIsSignedIn(false);
+          setTokenVersion((v) => v + 1);
         }
 
         setStatus('error');
@@ -225,11 +233,87 @@ export function GoogleDriveSyncProvider({ children }: { children: ReactNode }) {
     });
 
     setIsSignedIn(false);
+    setTokenVersion((v) => v + 1);
     setStatus('idle');
     setLastError(null);
     await refreshConfig();
     toast.success('Sesión de Google cerrada.');
   }, [clientId, refreshConfig]);
+
+  const attemptSilentRenew = useCallback(async () => {
+    if (!clientId || !navigator.onLine || isRenewingRef.current) return;
+    isRenewingRef.current = true;
+    try {
+      await requestGoogleAccessToken(clientId, {
+        interactive: false,
+        forceRefresh: true,
+        hint: cloudSync.connectedEmail,
+      });
+      setIsSignedIn(true);
+      setTokenVersion((v) => v + 1);
+    } catch {
+      // Browser blocked silent renewal or Google session ended; reflect real token state quietly
+      setIsSignedIn(Boolean(getCachedGoogleToken(clientId)));
+    } finally {
+      isRenewingRef.current = false;
+    }
+  }, [clientId, cloudSync.connectedEmail]);
+
+  // Proactively renew token shortly before expiry while the app stays open
+  useEffect(() => {
+    if (!clientId || !isSignedIn) return;
+    const info = getCachedGoogleTokenInfo(clientId);
+    const delayMs = info
+      ? Math.max(
+          15_000,
+          info.expiresAt - Date.now() - PROACTIVE_RENEW_BEFORE_EXPIRY_MS,
+        )
+      : 0;
+
+    const timer = window.setTimeout(() => {
+      if (!info) {
+        setIsSignedIn(false);
+        return;
+      }
+      if (document.visibilityState === 'visible') {
+        void attemptSilentRenew();
+      }
+    }, delayMs);
+
+    return () => window.clearTimeout(timer);
+  }, [clientId, isSignedIn, tokenVersion, attemptSilentRenew]);
+
+  // Keep session state synced across tabs and when returning to the app
+  useEffect(() => {
+    if (!clientId) return;
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key !== GOOGLE_TOKEN_STORAGE_KEY && e.key !== null) return;
+      const active = Boolean(getCachedGoogleToken(clientId));
+      setIsSignedIn(active);
+      setTokenVersion((v) => v + 1);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      const info = getCachedGoogleTokenInfo(clientId);
+      if (!info) {
+        setIsSignedIn(false);
+        return;
+      }
+      setIsSignedIn(true);
+      if (info.expiresAt - Date.now() <= PROACTIVE_RENEW_BEFORE_EXPIRY_MS) {
+        void attemptSilentRenew();
+      }
+    };
+
+    window.addEventListener('storage', handleStorage);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [clientId, attemptSilentRenew]);
 
   // Background auto-sync whenever local IndexedDB changes while signed in
   useEffect(() => {

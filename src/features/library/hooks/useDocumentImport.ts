@@ -20,7 +20,10 @@ export function useDocumentImport() {
   });
 
   const importFiles = useCallback(
-    async (fileList: FileList | File[]): Promise<DocumentRecord[]> => {
+    async (
+      fileList: FileList | File[],
+      options?: { folderId?: string },
+    ): Promise<DocumentRecord[]> => {
       const files = Array.from(fileList).filter(
         (f) =>
           f.type === 'application/pdf' ||
@@ -58,6 +61,7 @@ export function useDocumentImport() {
             fileName: file.name,
             fileSize: file.size,
             pageCount: meta.pageCount,
+            folderId: options?.folderId,
             coverBlob: meta.coverBlob,
             blob: file,
             initialProgress: {
