@@ -9,7 +9,11 @@ import {
 const SETTINGS_ID = 'app-settings' as const;
 
 export function getGoogleClientId(): string {
-  return (import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '').trim();
+  return (
+    import.meta.env.VGOOGLE_CLIENT_ID ||
+    import.meta.env.VITE_GOOGLE_CLIENT_ID ||
+    ''
+  ).trim();
 }
 
 export const settingsRepo = {
