@@ -6,18 +6,31 @@ Aplicación Web Progresiva (**PWA**) para lectura, gestión y estudio de libros 
 
 ---
 
+## Demo de funcionalidades
+
+> Recorrido por **carpetas opcionales**, **vista de una página**, **guía visual línea por línea** y **dictado de voz sincronizado** con selector inteligente de voces (ES / EN).
+
+![Demo de Folio PDF Reader](./docs/demo.gif)
+
+🎬 *También disponible en video HD (1280×760): [`docs/demo.webm`](./docs/demo.webm)*
+
+---
+
 ## Características principales
 
-### 1. Biblioteca local y gestión de PDFs
+### 1. Biblioteca local, carpetas y gestión de PDFs
 - Importación mediante **drag & drop** en cualquier parte de la biblioteca o selector múltiple de archivos.
-- Grilla responsiva con miniatura automática de la primera página (WebP), título, barra y porcentaje de progreso, páginas, tamaño y fecha de última apertura.
+- **Carpetas opcionales** para agrupar tus PDFs por materia, tema o proyecto: creá, renombrá o eliminá carpetas (sin borrar los PDFs), mové documentos desde el menú `⋮` o **arrastrando tarjetas sobre una carpeta**, y filtrá por *Todos*, *Sin carpeta* o cualquier carpeta.
+- Grilla responsiva con miniatura automática de la primera página (WebP), título, carpeta, barra y porcentaje de progreso, páginas, tamaño y fecha de última apertura.
 - Búsqueda por título/archivo, ordenamiento (recientes, A–Z, progreso), renombrado e indicador de almacenamiento local ocupado.
 - Eliminación atómica que libera tanto el binario del PDF como sus anotaciones en IndexedDB.
 
-### 2. Visor virtualizado y persistencia exacta de progreso
-- Renderizado virtualizado con `@tanstack/react-virtual` (`overscan: 2`): solo mantiene montadas las páginas visibles y adyacentes, permitiendo abrir PDFs de **+500 páginas** sin lag ni alto consumo de RAM.
+### 2. Visor continuo, una página, línea por línea y dictado de voz
+- **Dos modos de lectura**: vista **Continua** virtualizada con `@tanstack/react-virtual` (`overscan: 2`) para PDFs de **+500 páginas** sin lag, y vista de **Una página** centrada con flechas laterales (`←` / `→`).
+- **Guía de lectura línea por línea**: resalta el renglón activo atenuando el resto de la página para mantener el foco (`↑` / `↓`, clic directo en cualquier línea o paso automático de página).
+- **Dictado de voz gratuito (Web Speech API)** sincronizado con la guía línea por línea: lee cada renglón en voz alta avanzando automáticamente, con **detección automática de idioma (ES / EN)**, selector de voces (priorizando voces *Natural / Neural / Google*) y control de velocidad (`0.75x` a `2x`).
 - Canvas HiDPI (`devicePixelRatio`) + capa de texto seleccionable nativa de **PDF.js v6**.
-- Guardado automático de **última página**, **posición exacta del scroll** y **nivel de zoom / modo de ajuste** (`Ajustar al ancho`, `Página completa` o zoom personalizado), restaurando el punto exacto al reabrir el documento.
+- Guardado automático de **última página**, **posición exacta del scroll**, **modo de vista** y **nivel de zoom / modo de ajuste** (`Ajustar al ancho`, `Página completa` o zoom personalizado).
 - Búsqueda de texto en todo el documento con **`Ctrl + F`** (progresiva y no bloqueante) con resaltado de coincidencias.
 
 ### 3. Subrayado y anotaciones (estilo Adobe Acrobat)
@@ -55,7 +68,10 @@ Aplicación Web Progresiva (**PWA**) para lectura, gestión y estudio de libros 
 | --- | --- |
 | `→` / `PageDown` | Página siguiente |
 | `←` / `PageUp` | Página anterior |
-| `↑` / `↓` | Desplazamiento vertical suave |
+| `↑` / `↓` | Desplazamiento vertical suave (o línea anterior / siguiente en modo *Línea a línea*) |
+| `L` | Activar / desactivar la guía visual *Línea a línea* (en modo *Una página*) |
+| `V` | Iniciar / pausar el dictado de voz sincronizado línea por línea |
+| `Home` / `End` | Ir a la primera / última línea de la página (en modo *Línea a línea*) |
 | `Ctrl + rueda` | Zoom in / Zoom out manteniendo la línea actual |
 | `Ctrl + +` / `Ctrl + -` | Acercar / Alejar |
 | `Ctrl + 0` | Restablecer a ajustar al ancho |
@@ -88,15 +104,16 @@ src/
 │   └── ThemeProvider.tsx              # Gestión de temas Claro, Sepia y Oscuro
 ├── components/ui/                     # Componentes base de shadcn/ui
 ├── db/
-│   ├── db.ts                          # Esquema Dexie.js (v2) e índices
+│   ├── db.ts                          # Esquema Dexie.js (v3) e índices
 │   ├── types.ts                       # Tipos de dominio
-│   └── repositories/                  # documents.repo, highlights.repo, settings.repo
+│   └── repositories/                  # documents.repo, folders.repo, highlights.repo, settings.repo
 ├── features/
-│   ├── library/                       # Grilla de libros, drag & drop, almacenamiento
+│   ├── library/                       # Grilla de libros, carpetas, drag & drop, almacenamiento
 │   ├── reader/
 │   │   ├── engine/                    # Worker PDF.js y generador de miniaturas
-│   │   ├── components/                # VirtualizedPdfViewer, PdfPage, ReaderToolbar, SearchBar
-│   │   ├── hooks/                     # usePdfDocument, usePdfSearch, useReaderShortcuts
+│   │   ├── components/                # VirtualizedPdfViewer, SinglePagePdfViewer, LineFocusOverlay, PdfPage, ReaderToolbar, SearchBar
+│   │   ├── hooks/                     # usePdfDocument, usePdfSearch, useLineByLineReader, useSpeechReader, useReaderShortcuts
+│   │   ├── utils/                     # pageLines (detección de líneas y reconstrucción de texto)
 │   │   └── ReaderView.tsx
 │   ├── annotations/                   # Geometría normalizada, HighlightOverlay, popovers y sidebar
 │   ├── translation/                   # Servicio modular + proveedores (MyMemory, LibreTranslate, DeepL)
@@ -110,8 +127,9 @@ src/
 
 | Tabla | Propósito |
 | --- | --- |
-| `documents` | Metadatos ligeros, miniatura de portada y progreso de lectura (`currentPage`, `scrollOffsetRatio`, `zoom`, `fitMode`, `percentage`) |
+| `documents` | Metadatos ligeros, `folderId` opcional, miniatura de portada y progreso de lectura (`currentPage`, `scrollOffsetRatio`, `zoom`, `fitMode`, `viewMode`, `percentage`) |
 | `documentFiles` | Blobs binarios de los PDFs (separados 1:1 para mantener rápida la vista de biblioteca) |
+| `folders` | Carpetas opcionales de usuario (`id`, `name`, `createdAt`, `updatedAt`) sincronizadas con Google Drive |
 | `highlights` | Subrayados con índice compuesto `[documentId+pageNumber]`, color, texto, nota y rectángulos normalizados `[0..1]` |
 | `settings` | Preferencias globales de tema, lectura, traducción y configuración del contenedor de Google Drive |
 | `syncTombstones` | Registro de eliminaciones locales para propagar borrados entre dispositivos al sincronizar con Google Drive |
