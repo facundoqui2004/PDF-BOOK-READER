@@ -764,10 +764,13 @@ export function ReaderView({
                   isSpeaking: speechReader.isSpeaking,
                   rate: speechReader.rate,
                   voiceURI: speechReader.voiceURI,
+                  activeVoiceName: speechReader.activeVoiceName,
+                  detectedLanguage: speechReader.detectedLanguage,
                   voices: speechReader.voices,
                   onTogglePlay: speechReader.toggle,
                   onCycleRate: speechReader.cycleRate,
                   onSelectVoice: speechReader.setVoiceURI,
+                  onRefreshVoices: speechReader.refreshVoices,
                 },
               }}
             />

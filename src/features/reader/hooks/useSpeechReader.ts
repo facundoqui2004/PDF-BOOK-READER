@@ -37,25 +37,85 @@ function saveStoredTtsSettings(settings: StoredTtsSettings): void {
   }
 }
 
-function sortVoices(rawVoices: SpeechSynthesisVoice[]): SpeechSynthesisVoice[] {
-  const navLang =
-    typeof navigator !== 'undefined'
-      ? navigator.language.toLowerCase().split('-')[0]
-      : 'es';
+function isNaturalOrNeuralVoice(voice: SpeechSynthesisVoice): boolean {
+  return /natural|neural|google|wavenet|online|enhanced|premium|siri/i.test(
+    voice.name,
+  );
+}
 
-  const scoreVoice = (v: SpeechSynthesisVoice): number => {
-    const lang = v.lang.toLowerCase();
-    let score = 0;
-    if (lang.startsWith(navLang)) score += 40;
-    else if (lang.startsWith('es')) score += 30;
-    else if (lang.startsWith('en')) score += 20;
-    if (v.default) score += 8;
-    if (/natural|neural|google|online/i.test(v.name)) score += 6;
-    return score;
-  };
+function detectTextLanguage(lines: PageLineBand[]): 'es' | 'en' | null {
+  const sample = lines
+    .slice(0, 18)
+    .map((l) => l.text)
+    .join(' ')
+    .toLowerCase();
+  if (sample.length < 24) return null;
+
+  const words = sample.match(/[a-záéíóúñü]+/gi) ?? [];
+  if (words.length < 5) return null;
+
+  const esStopwords = new Set([
+    'el', 'la', 'los', 'las', 'de', 'del', 'que', 'en', 'un', 'una',
+    'por', 'para', 'con', 'como', 'pero', 'más', 'este', 'esta', 'son',
+    'sobre', 'entre', 'también', 'cuando', 'donde', 'desde', 'porque',
+  ]);
+  const enStopwords = new Set([
+    'the', 'and', 'of', 'to', 'in', 'is', 'that', 'for', 'it', 'with',
+    'as', 'was', 'on', 'are', 'be', 'this', 'from', 'or', 'have', 'not',
+    'but', 'which', 'you', 'they', 'their', 'about', 'would', 'there',
+  ]);
+
+  let esHits = 0;
+  let enHits = 0;
+  for (const w of words) {
+    if (esStopwords.has(w)) esHits += 1;
+    if (enStopwords.has(w)) enHits += 1;
+  }
+
+  // Spanish diacritics/ñ are strong signals too
+  if (/[áéíóúñ¿¡]/.test(sample)) {
+    esHits += 2;
+  }
+
+  if (enHits >= 2 && enHits > esHits * 1.2) return 'en';
+  if (esHits >= 2 && esHits > enHits * 1.2) return 'es';
+  return null;
+}
+
+function scoreVoiceForLang(
+  voice: SpeechSynthesisVoice,
+  preferredLang: string,
+): number {
+  const lang = voice.lang.toLowerCase();
+  let score = 0;
+
+  if (lang.startsWith(preferredLang)) score += 60;
+  else if (lang.startsWith('es')) score += 25;
+  else if (lang.startsWith('en')) score += 25;
+
+  // Strongly prefer modern neural/online/Google voices over legacy robotic SAPI voices
+  if (isNaturalOrNeuralVoice(voice)) score += 45;
+  if (/natural|neural/i.test(voice.name)) score += 15;
+  if (!voice.localService) score += 10;
+  if (voice.default) score += 4;
+
+  return score;
+}
+
+function sortVoices(
+  rawVoices: SpeechSynthesisVoice[],
+  preferredLang?: string,
+): SpeechSynthesisVoice[] {
+  const navLang =
+    preferredLang ||
+    (typeof navigator !== 'undefined'
+      ? navigator.language.toLowerCase().split('-')[0]
+      : 'es');
 
   return [...rawVoices].sort(
-    (a, b) => scoreVoice(b) - scoreVoice(a) || a.name.localeCompare(b.name),
+    (a, b) =>
+      scoreVoiceForLang(b, navLang) - scoreVoiceForLang(a, navLang) ||
+      a.name.localeCompare(b.name),
   );
 }
 
@@ -73,7 +133,11 @@ export interface SpeechReaderState {
   isSupported: boolean;
   isSpeaking: boolean;
   rate: number;
+  /** Stored user preference: '' means Auto (best natural voice for page language) */
   voiceURI: string;
+  activeVoiceURI: string;
+  activeVoiceName: string;
+  detectedLanguage: 'es' | 'en' | null;
   voices: SpeechSynthesisVoice[];
   play: () => void;
   stop: () => void;
@@ -81,6 +145,7 @@ export interface SpeechReaderState {
   setRate: (rate: number) => void;
   cycleRate: () => void;
   setVoiceURI: (voiceURI: string) => void;
+  refreshVoices: () => void;
 }
 
 export function useSpeechReader({
@@ -94,8 +159,8 @@ export function useSpeechReader({
 }: UseSpeechReaderOptions): SpeechReaderState {
   const isSupported = isSpeechSynthesisSupported();
 
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() =>
-    isSupported ? sortVoices(window.speechSynthesis.getVoices()) : [],
+  const [rawVoices, setRawVoices] = useState<SpeechSynthesisVoice[]>(() =>
+    isSupported ? window.speechSynthesis.getVoices() : [],
   );
   const [rate, setRateState] = useState<number>(() => {
     const stored = loadStoredTtsSettings().rate;
@@ -115,20 +180,43 @@ export function useSpeechReader({
     onNextLineRef.current = onNextLine;
   }, [onNextLine]);
 
-  // Populate voices when the browser loads them asynchronously
+  const refreshVoices = useCallback(() => {
+    if (!isSupported) return;
+    const loaded = window.speechSynthesis.getVoices();
+    if (loaded.length > 0) {
+      setRawVoices(loaded);
+    }
+  }, [isSupported]);
+
+  // Populate voices reliably across Chrome/Edge/Safari (handles async voiceschanged & missed initial load)
   useEffect(() => {
     if (!isSupported) return;
     const synth = window.speechSynthesis;
 
     const handleVoicesChanged = () => {
-      setVoices(sortVoices(synth.getVoices()));
+      const loaded = synth.getVoices();
+      if (loaded.length > 0) {
+        setRawVoices(loaded);
+      }
     };
 
     synth.addEventListener?.('voiceschanged', handleVoicesChanged);
+    const t1 = window.setTimeout(handleVoicesChanged, 200);
+    const t2 = window.setTimeout(handleVoicesChanged, 1000);
+
     return () => {
       synth.removeEventListener?.('voiceschanged', handleVoicesChanged);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
     };
   }, [isSupported]);
+
+  const detectedLanguage = useMemo(() => detectTextLanguage(lines), [lines]);
+
+  const voices = useMemo(
+    () => sortVoices(rawVoices, detectedLanguage ?? undefined),
+    [rawVoices, detectedLanguage],
+  );
 
   const effectiveVoice = useMemo(() => {
     if (voices.length === 0) return null;
@@ -139,7 +227,8 @@ export function useSpeechReader({
     return voices[0] ?? null;
   }, [voices, voiceURI]);
 
-  const effectiveVoiceURI = effectiveVoice?.voiceURI ?? '';
+  const activeVoiceURI = effectiveVoice?.voiceURI ?? '';
+  const activeVoiceName = effectiveVoice?.name ?? '';
   const isSpeaking = isSupported && enabled && isPlaying;
 
   const stop = useCallback(() => {
@@ -305,7 +394,10 @@ export function useSpeechReader({
     isSupported,
     isSpeaking,
     rate,
-    voiceURI: effectiveVoiceURI,
+    voiceURI,
+    activeVoiceURI,
+    activeVoiceName,
+    detectedLanguage,
     voices,
     play,
     stop,
@@ -313,5 +405,6 @@ export function useSpeechReader({
     setRate,
     cycleRate,
     setVoiceURI,
+    refreshVoices,
   };
 }

@@ -3,7 +3,9 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
+  useState,
   type ReactNode,
 } from 'react';
 import {
@@ -44,10 +46,13 @@ export interface SinglePageSpeechProps {
   isSpeaking: boolean;
   rate: number;
   voiceURI: string;
+  activeVoiceName: string;
+  detectedLanguage: 'es' | 'en' | null;
   voices: SpeechSynthesisVoice[];
   onTogglePlay: () => void;
   onCycleRate: () => void;
   onSelectVoice: (voiceURI: string) => void;
+  onRefreshVoices: () => void;
 }
 
 export interface SinglePageLineFocusProps {
@@ -97,6 +102,17 @@ export const SinglePagePdfViewer = forwardRef<
 ) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const pendingScrollRatioRef = useRef<number | null>(null);
+  const [voiceLangFilter, setVoiceLangFilter] = useState<'all' | 'es' | 'en'>(
+    'all',
+  );
+
+  const filteredVoices = useMemo(() => {
+    const all = lineFocus?.speech?.voices ?? [];
+    if (voiceLangFilter === 'all') return all;
+    return all.filter((v) =>
+      v.lang.toLowerCase().startsWith(voiceLangFilter),
+    );
+  }, [lineFocus?.speech?.voices, voiceLangFilter]);
 
   const clampedPage = Math.min(pdf.numPages, Math.max(1, currentPage));
 
@@ -386,38 +402,105 @@ export const SinglePagePdfViewer = forwardRef<
                 <TooltipContent>Cambiar velocidad de voz</TooltipContent>
               </Tooltip>
 
-              {lineFocus.speech.voices.length > 0 && (
-                <Popover>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <PopoverTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-6 rounded-full text-muted-foreground hover:text-foreground"
-                          aria-label="Seleccionar voz"
-                        >
-                          <Volume2 className="size-3.5" />
-                        </Button>
-                      </PopoverTrigger>
-                    </TooltipTrigger>
-                    <TooltipContent>Elegir voz</TooltipContent>
-                  </Tooltip>
-
-                  <PopoverContent
-                    data-annotation-popover
-                    side="top"
-                    align="end"
-                    className="w-72 p-1.5"
+              <Popover
+                onOpenChange={(open) => {
+                  if (open) {
+                    lineFocus.speech?.onRefreshVoices();
+                  }
+                }}
+              >
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 gap-1 rounded-full px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+                    title={
+                      lineFocus.speech.activeVoiceName
+                        ? `Voz actual: ${lineFocus.speech.activeVoiceName} (clic para cambiar)`
+                        : 'Elegir voz'
+                    }
+                    aria-label="Seleccionar voz"
                   >
-                    <div className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
-                      Voces del navegador
+                    <Volume2 className="size-3.5 shrink-0" />
+                    <span className="hidden sm:inline">Voz</span>
+                  </Button>
+                </PopoverTrigger>
+
+                <PopoverContent
+                  data-annotation-popover
+                  side="top"
+                  align="end"
+                  className="w-80 p-2"
+                >
+                  <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
+                    <span className="text-xs font-medium text-foreground">
+                      Elegir voz
+                    </span>
+                    <div className="flex items-center gap-0.5 rounded-md border bg-muted/40 p-0.5 text-[10px]">
+                      {(
+                        [
+                          ['all', 'Todas'],
+                          ['es', 'ES'],
+                          ['en', 'EN'],
+                        ] as const
+                      ).map(([code, label]) => (
+                        <button
+                          key={code}
+                          type="button"
+                          onClick={() => setVoiceLangFilter(code)}
+                          className={`rounded px-1.5 py-0.5 font-medium transition-colors ${
+                            voiceLangFilter === code
+                              ? 'bg-background text-foreground shadow-xs'
+                              : 'text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
                     </div>
-                    <div className="max-h-56 overflow-y-auto">
-                      {lineFocus.speech.voices.map((voice) => {
+                  </div>
+
+                  <div className="max-h-60 overflow-y-auto">
+                    <button
+                      type="button"
+                      onClick={() => lineFocus.speech?.onSelectVoice('')}
+                      className={`mb-1 flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent ${
+                        lineFocus.speech.voiceURI === ''
+                          ? 'bg-accent/70 font-medium'
+                          : ''
+                      }`}
+                    >
+                      <Check
+                        className={`size-3.5 shrink-0 text-primary ${
+                          lineFocus.speech.voiceURI === ''
+                            ? 'opacity-100'
+                            : 'opacity-0'
+                        }`}
+                      />
+                      <span className="min-w-0 flex-1 truncate">
+                        Automático (según idioma del PDF
+                        {lineFocus.speech.detectedLanguage
+                          ? `: ${lineFocus.speech.detectedLanguage.toUpperCase()}`
+                          : ''}
+                        )
+                      </span>
+                    </button>
+
+                    {filteredVoices.length === 0 ? (
+                      <p className="px-2 py-3 text-center text-[11px] text-muted-foreground">
+                        {lineFocus.speech.voices.length === 0
+                          ? 'No se detectaron voces del navegador todavía.'
+                          : 'No hay voces para ese idioma en este navegador.'}
+                      </p>
+                    ) : (
+                      filteredVoices.map((voice) => {
                         const selected =
                           voice.voiceURI === lineFocus.speech?.voiceURI;
+                        const isNatural =
+                          /natural|neural|google|wavenet|online|enhanced|premium/i.test(
+                            voice.name,
+                          );
                         return (
                           <button
                             key={voice.voiceURI}
@@ -426,7 +509,7 @@ export const SinglePagePdfViewer = forwardRef<
                               lineFocus.speech?.onSelectVoice(voice.voiceURI)
                             }
                             className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent ${
-                              selected ? 'bg-accent/60 font-medium' : ''
+                              selected ? 'bg-accent/70 font-medium' : ''
                             }`}
                           >
                             <Check
@@ -437,16 +520,26 @@ export const SinglePagePdfViewer = forwardRef<
                             <span className="min-w-0 flex-1 truncate">
                               {voice.name}
                             </span>
+                            {isNatural && (
+                              <span className="shrink-0 rounded bg-primary/12 px-1 py-0.5 text-[9px] font-medium text-primary">
+                                Natural
+                              </span>
+                            )}
                             <span className="shrink-0 text-[10px] text-muted-foreground uppercase">
                               {voice.lang}
                             </span>
                           </button>
                         );
-                      })}
-                    </div>
-                  </PopoverContent>
-                </Popover>
-              )}
+                      })
+                    )}
+                  </div>
+
+                  <p className="mt-1.5 border-t px-1 pt-1.5 text-[10px] leading-relaxed text-muted-foreground">
+                    Tip: en Microsoft Edge tenés voces <strong>Natural</strong>{' '}
+                    en inglés y español gratis y mucho menos robóticas.
+                  </p>
+                </PopoverContent>
+              </Popover>
             </div>
           )}
 
