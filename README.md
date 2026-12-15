@@ -34,7 +34,9 @@ Aplicación Web Progresiva (**PWA**) para lectura, gestión y estudio de libros 
 - Búsqueda de texto en todo el documento con **`Ctrl + F`** (progresiva y no bloqueante) con resaltado de coincidencias.
 
 ### 3. Subrayado y anotaciones (estilo Adobe Acrobat)
-- Menú flotante contextual al seleccionar texto con **4 colores** de subrayado (**Amarillo, Verde, Celeste y Rojo**).
+- Menú flotante contextual al seleccionar texto con **6 etiquetas por color**: Encabezado 1 (rojo), Encabezado 2 (naranja), Texto (verde), Ejemplo (amarillo), Definición (celeste) e Importante (violeta). Se pueden renombrar y cambiar de función desde el panel lateral.
+- **Exportación a Markdown (`.md`)**: cada etiqueta se convierte según su función (`#`, `##`, texto, cita o dato clave), con página y notas, en orden de lectura.
+- **Resumen con Claude**: *Copiar para Claude* prepara los subrayados etiquetados para pegarlos en tu chat; la respuesta se guarda junto al PDF y se descarga en `.md`.
 - Notas y comentarios vinculados a cualquier fragmento subrayado (con atajo `Ctrl + Enter` para guardar).
 - Coordenadas guardadas en formato **normalizado `[0..1]`** respecto al tamaño de página para mantenerse alineadas a cualquier nivel de zoom.
 - Clic directo sobre cualquier subrayado existente para cambiar color, editar su nota, traducirlo o eliminarlo.
@@ -77,6 +79,7 @@ Aplicación Web Progresiva (**PWA**) para lectura, gestión y estudio de libros 
 | `Ctrl + 0` | Restablecer a ajustar al ancho |
 | `Ctrl + F` | Abrir buscador de texto dentro del PDF |
 | `Enter` / `Shift + Enter` | Siguiente / Anterior coincidencia en búsqueda |
+| `1` a `6` | Subrayar con esa etiqueta el texto seleccionado o la línea activa (en modo *Línea a línea*) |
 | `Ctrl + Enter` | Guardar nota rápidamente en el editor flotante o lateral |
 | `Esc` | Cerrar búsqueda o popovers flotantes |
 

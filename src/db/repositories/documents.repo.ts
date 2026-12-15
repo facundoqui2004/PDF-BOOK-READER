@@ -88,6 +88,11 @@ export const documentsRepo = {
     notifyLocalChange();
   },
 
+  async updateSummary(id: string, summary: string): Promise<void> {
+    await db.documents.update(id, { summary, summaryUpdatedAt: Date.now() });
+    notifyLocalChange();
+  },
+
   async touchLastOpened(id: string): Promise<void> {
     await db.documents.update(id, { lastOpenedAt: Date.now() });
   },

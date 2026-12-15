@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { MessageSquareText } from 'lucide-react';
 import type { HighlightRecord } from '@/db/types';
-import { HIGHLIGHT_COLOR_MAP } from '../constants';
+import { getHighlightColor } from '../constants';
 
 interface HighlightOverlayProps {
   highlights: HighlightRecord[];
@@ -17,7 +17,7 @@ export const HighlightOverlay = memo(function HighlightOverlay({
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
       {highlights.map((highlight) => {
-        const styleCfg = HIGHLIGHT_COLOR_MAP[highlight.color];
+        const styleCfg = getHighlightColor(highlight.color);
         const isFocused = focusedHighlightId === highlight.id;
         const firstRect = highlight.rects[0];
 

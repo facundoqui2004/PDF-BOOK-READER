@@ -12,6 +12,7 @@ export interface CreateHighlightInput {
   selectedText: string;
   note?: string;
   rects: NormalizedRect[];
+  textOrder?: number;
 }
 
 export interface UpdateHighlightInput {
@@ -30,8 +31,16 @@ export const highlightsRepo = {
       .equals(documentId)
       .toArray();
 
+    // Older highlights have no text order: their whole page sorts by position.
+    const pagesWithoutOrder = new Set(
+      items.filter((h) => h.textOrder === undefined).map((h) => h.pageNumber),
+    );
+
     return items.sort((a, b) => {
       if (a.pageNumber !== b.pageNumber) return a.pageNumber - b.pageNumber;
+      if (!pagesWithoutOrder.has(a.pageNumber)) {
+        return a.textOrder! - b.textOrder! || a.createdAt - b.createdAt;
+      }
       const aY = a.rects[0]?.y ?? 0;
       const bY = b.rects[0]?.y ?? 0;
       if (Math.abs(aY - bY) > 0.005) return aY - bY;
@@ -59,6 +68,7 @@ export const highlightsRepo = {
       selectedText: input.selectedText,
       note: input.note?.trim() || undefined,
       rects: input.rects,
+      textOrder: input.textOrder,
       createdAt: now,
       updatedAt: now,
     };

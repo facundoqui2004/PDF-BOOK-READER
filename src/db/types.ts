@@ -1,7 +1,22 @@
 export type ThemeMode = 'light' | 'dark' | 'sepia';
 export type FitMode = 'custom' | 'page-width' | 'page-fit';
 export type ViewMode = 'continuous' | 'single-page';
-export type HighlightColor = 'yellow' | 'green' | 'blue' | 'red';
+export type HighlightColor =
+  | 'red'
+  | 'orange'
+  | 'green'
+  | 'yellow'
+  | 'blue'
+  | 'purple';
+/** What a highlight means in the Markdown export and in the summary. */
+export type HighlightRole = 'heading1' | 'heading2' | 'text' | 'example' | 'key';
+
+export interface HighlightLabel {
+  name: string;
+  role: HighlightRole;
+}
+
+export type HighlightLabels = Record<HighlightColor, HighlightLabel>;
 export type TranslationProviderId = 'mymemory' | 'libretranslate' | 'deepl';
 
 export interface ReadingProgress {
@@ -29,6 +44,9 @@ export interface DocumentRecord {
   folderId?: string;
   coverBlob?: Blob;
   progress: ReadingProgress;
+  /** Study summary in Markdown, written or pasted by the user. */
+  summary?: string;
+  summaryUpdatedAt?: number;
   createdAt: number;
   lastOpenedAt: number;
 }
@@ -53,6 +71,8 @@ export interface HighlightRecord {
   selectedText: string;
   note?: string;
   rects: NormalizedRect[];
+  /** Character offset within the page text, used to keep reading order. */
+  textOrder?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -89,6 +109,7 @@ export interface AppSettingsRecord {
   defaultZoom: number;
   defaultFitMode: FitMode;
   defaultViewMode: ViewMode;
+  highlightLabels: HighlightLabels;
   translation: TranslationSettings;
   cloudSync: CloudSyncSettings;
 }
@@ -102,12 +123,22 @@ export const DEFAULT_READING_PROGRESS: ReadingProgress = {
   percentage: 0,
 };
 
+export const DEFAULT_HIGHLIGHT_LABELS: HighlightLabels = {
+  red: { name: 'Encabezado 1', role: 'heading1' },
+  orange: { name: 'Encabezado 2', role: 'heading2' },
+  green: { name: 'Texto', role: 'text' },
+  yellow: { name: 'Ejemplo', role: 'example' },
+  blue: { name: 'Definición', role: 'key' },
+  purple: { name: 'Importante', role: 'key' },
+};
+
 export const DEFAULT_SETTINGS: AppSettingsRecord = {
   id: 'app-settings',
   theme: 'light',
   defaultZoom: 1.15,
   defaultFitMode: 'page-width',
   defaultViewMode: 'continuous',
+  highlightLabels: DEFAULT_HIGHLIGHT_LABELS,
   translation: {
     provider: 'mymemory',
     sourceLang: 'en',

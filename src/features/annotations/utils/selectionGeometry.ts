@@ -10,6 +10,7 @@ export interface CapturedSelection {
   pageNumber: number;
   selectedText: string;
   rects: NormalizedRect[];
+  textOrder?: number;
   anchor: PopoverAnchor;
 }
 
@@ -29,6 +30,52 @@ function findPageElement(node: Node | null): HTMLElement | null {
     current = current.parentNode;
   }
   return null;
+}
+
+/** Joins lines, words split with a hyphen and typographic ligatures. */
+export function cleanSelectedText(text: string): string {
+  return text
+    .replace(/[\uFB00-\uFB06]/g, (c) => c.normalize('NFKC'))
+    .replace(/\u00AD\s*/g, '')
+    .replace(/(\p{L})[-\u2010][^\S\n]*\n\s*(\p{Ll})/gu, '$1$2')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Character offset of a DOM position within the text layer of its page. */
+function getTextOrder(
+  pageEl: HTMLElement,
+  node: Node,
+  offset: number,
+): number | undefined {
+  const textLayer = pageEl.querySelector('.textLayer');
+  if (!textLayer?.contains(node)) return undefined;
+  const before = document.createRange();
+  before.setStart(textLayer, 0);
+  before.setEnd(node, offset);
+  return before.toString().length;
+}
+
+/** Same offset, for a line located by its normalized position on the page. */
+export function getTextOrderAt(
+  pageEl: HTMLElement,
+  rect: NormalizedRect,
+): number | undefined {
+  const textLayer = pageEl.querySelector('.textLayer');
+  if (!textLayer) return undefined;
+  const page = pageEl.getBoundingClientRect();
+  const walker = document.createTreeWalker(textLayer, NodeFilter.SHOW_TEXT);
+  let order = 0;
+  while (walker.nextNode()) {
+    const text = walker.currentNode.textContent ?? '';
+    const box = walker.currentNode.parentElement?.getBoundingClientRect();
+    if (text.trim() && box) {
+      const centerY = (box.top + box.height / 2 - page.top) / page.height;
+      if (centerY >= rect.y && centerY <= rect.y + rect.height) return order;
+    }
+    order += text.length;
+  }
+  return undefined;
 }
 
 /**
@@ -92,7 +139,7 @@ export function capturePdfTextSelection(
     return null;
   }
 
-  const selectedText = selection.toString().replace(/\s+/g, ' ').trim();
+  const selectedText = cleanSelectedText(selection.toString());
   if (!selectedText) return null;
 
   const range = selection.getRangeAt(0);
@@ -170,6 +217,11 @@ export function capturePdfTextSelection(
     pageNumber,
     selectedText,
     rects,
+    textOrder: getTextOrder(
+      startPageEl,
+      range.startContainer,
+      range.startOffset,
+    ),
     anchor: {
       x: (minLeft + maxRight) / 2,
       top: minTop,

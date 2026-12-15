@@ -1,8 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Copy, Languages, MessageSquarePlus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Tooltip,
@@ -10,7 +9,8 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import type { HighlightColor } from '@/db/types';
-import { HIGHLIGHT_COLORS } from '../constants';
+import { colorFromShortcut, HIGHLIGHT_COLORS } from '../constants';
+import { useHighlightLabels } from '../hooks/useHighlightLabels';
 import type { CapturedSelection, PopoverAnchor } from '../utils/selectionGeometry';
 
 interface SelectionPopoverProps {
@@ -27,18 +27,20 @@ export function SelectionPopover({
   onClose,
 }: SelectionPopoverProps) {
   const [isNoteMode, setIsNoteMode] = useState(false);
-  const [noteColor, setNoteColor] = useState<HighlightColor>('yellow');
+  const [noteColor, setNoteColor] = useState<HighlightColor>('green');
   const [noteText, setNoteText] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
-  const popoverWidth = isNoteMode ? 300 : 284;
+  const labels = useHighlightLabels();
+
+  const popoverWidth = 300;
   const clampedLeft = Math.min(
     window.innerWidth - popoverWidth / 2 - 12,
     Math.max(popoverWidth / 2 + 12, selection.anchor.x),
   );
 
   // Place above selection if enough space, otherwise below
-  const placeBelow = selection.anchor.top < (isNoteMode ? 220 : 120);
+  const placeBelow = selection.anchor.top < (isNoteMode ? 330 : 170);
   const topPosition = placeBelow
     ? selection.anchor.bottom + 10
     : selection.anchor.top - 10;
@@ -53,6 +55,19 @@ export function SelectionPopover({
       setIsSaving(false);
     }
   };
+
+  // Keys 1-6 apply the label with that number
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const color = colorFromShortcut(e);
+      if (!color) return;
+      e.preventDefault();
+      if (isNoteMode) setNoteColor(color);
+      else void handleQuickHighlight(color);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  });
 
   const handleSaveNote = async () => {
     if (isSaving) return;
@@ -85,48 +100,53 @@ export function SelectionPopover({
         left: `${clampedLeft}px`,
         top: `${topPosition}px`,
         transform: placeBelow ? 'translate(-50%, 0)' : 'translate(-50%, -100%)',
-        width: isNoteMode ? `${popoverWidth}px` : 'auto',
+        width: `${popoverWidth}px`,
       }}
       onMouseDown={(e) => e.stopPropagation()}
     >
+      {/* Labels: one per highlight color */}
+      <div
+        className="grid grid-cols-2 gap-1 p-1.5"
+        role="group"
+        aria-label="Etiquetas de subrayado"
+      >
+        {HIGHLIGHT_COLORS.map((c, index) => {
+          const selected = isNoteMode && noteColor === c.id;
+          return (
+            <button
+              key={c.id}
+              type="button"
+              disabled={isSaving}
+              aria-pressed={isNoteMode ? selected : undefined}
+              onClick={() => {
+                if (isNoteMode) {
+                  setNoteColor(c.id);
+                } else {
+                  void handleQuickHighlight(c.id);
+                }
+              }}
+              className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none cursor-pointer ${
+                selected ? 'bg-accent font-medium' : ''
+              }`}
+            >
+              <span
+                className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${c.swatchClass} ${c.borderClass}`}
+              >
+                {selected && <Check className="size-3 text-zinc-900" />}
+              </span>
+              <span className="min-w-0 flex-1 truncate">
+                {labels[c.id].name}
+              </span>
+              <kbd className="text-[10px] text-muted-foreground">
+                {index + 1}
+              </kbd>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Compact toolbar row */}
-      <div className="flex items-center gap-1 px-2 py-1.5">
-        <div
-          className="flex items-center gap-1.5 px-1"
-          role="group"
-          aria-label="Colores de subrayado"
-        >
-          {HIGHLIGHT_COLORS.map((c) => {
-            const selected = isNoteMode && noteColor === c.id;
-            return (
-              <Tooltip key={c.id}>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    disabled={isSaving}
-                    onClick={() => {
-                      if (isNoteMode) {
-                        setNoteColor(c.id);
-                      } else {
-                        void handleQuickHighlight(c.id);
-                      }
-                    }}
-                    aria-label={`Subrayar en ${c.label}`}
-                    className={`flex size-6 items-center justify-center rounded-full border transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none cursor-pointer ${c.swatchClass} ${c.borderClass} ${
-                      selected ? 'ring-2 ring-foreground ring-offset-1' : ''
-                    }`}
-                  >
-                    {selected && <Check className="size-3.5 text-zinc-900" />}
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="top">{c.label}</TooltipContent>
-              </Tooltip>
-            );
-          })}
-        </div>
-
-        <Separator orientation="vertical" className="mx-0.5 h-5" />
-
+      <div className="flex items-center justify-center gap-1 border-t px-2 py-1">
         <Tooltip>
           <TooltipTrigger asChild>
             <Button

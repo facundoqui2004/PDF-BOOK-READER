@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeft, Loader2 } from 'lucide-react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { documentsRepo } from '@/db/repositories/documents.repo';
@@ -16,9 +17,12 @@ import { AnnotationsSidebar } from '@/features/annotations/components/Annotation
 import { HighlightEditPopover } from '@/features/annotations/components/HighlightEditPopover';
 import { HighlightOverlay } from '@/features/annotations/components/HighlightOverlay';
 import { SelectionPopover } from '@/features/annotations/components/SelectionPopover';
+import { colorFromShortcut } from '@/features/annotations/constants';
 import { useDocumentHighlights } from '@/features/annotations/hooks/useDocumentHighlights';
 import { useTextSelection } from '@/features/annotations/hooks/useTextSelection';
 import {
+  cleanSelectedText,
+  getTextOrderAt,
   pointHitsNormalizedRects,
   type CapturedSelection,
   type PopoverAnchor,
@@ -117,6 +121,12 @@ export function ReaderView({
     updateHighlight,
     deleteHighlight,
   } = useDocumentHighlights(documentId);
+
+  // Live record: usePdfDocument only loads it once, when the PDF opens
+  const liveDocument = useLiveQuery(
+    () => documentsRepo.getById(documentId),
+    [documentId],
+  );
 
   const { selection, clearSelection } = useTextSelection(stageWrapperRef);
 
@@ -371,6 +381,7 @@ export function ReaderView({
         selectedText: selection.selectedText,
         note,
         rects: selection.rects,
+        textOrder: selection.textOrder,
       });
       clearSelection();
     },
@@ -416,6 +427,7 @@ export function ReaderView({
           selectedText: src.selectedText,
           note: `Traducción: ${translatedText}`,
           rects: src.rects,
+          textOrder: src.textOrder,
         });
         return;
       }
@@ -633,6 +645,58 @@ export function ReaderView({
 
   const search = usePdfSearch(pdf, handleGoToPage);
 
+  // In line-by-line mode, keys 1-6 label the active line
+  const activeLine = lineReader.enabled ? lineReader.activeLine : null;
+  useEffect(() => {
+    if (!activeLine || activeLine.isFallback || selection) return;
+    if (activeHighlightEdit || activeTranslation) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const color = colorFromShortcut(e);
+      const selectedText = cleanSelectedText(activeLine.text);
+      if (!color || !selectedText) return;
+      e.preventDefault();
+
+      const existing = highlightsByPage
+        .get(currentPage)
+        ?.find(
+          (h) =>
+            h.selectedText === selectedText &&
+            Math.abs((h.rects[0]?.y ?? 0) - activeLine.y) < 0.01,
+        );
+      if (existing) {
+        void updateHighlight(existing.id, { color });
+        return;
+      }
+
+      const { x, y, width, height } = activeLine;
+      const rect = { x, y, width, height };
+      const pageEl = stageWrapperRef.current?.querySelector<HTMLElement>(
+        `[data-page-number="${currentPage}"]`,
+      );
+      void createHighlight({
+        documentId,
+        pageNumber: currentPage,
+        color,
+        selectedText,
+        rects: [rect],
+        textOrder: pageEl ? getTextOrderAt(pageEl, rect) : undefined,
+      });
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [
+    activeLine,
+    selection,
+    activeHighlightEdit,
+    activeTranslation,
+    highlightsByPage,
+    currentPage,
+    documentId,
+    createHighlight,
+    updateHighlight,
+  ]);
+
   useReaderShortcuts({
     scrollContainerRef: stageWrapperRef,
     currentPage,
@@ -840,6 +904,7 @@ export function ReaderView({
         {/* Collapsible right sidebar listing all document highlights & notes */}
         <AnnotationsSidebar
           isOpen={sidebarOpen}
+          document={liveDocument ?? null}
           highlights={highlights}
           focusedHighlightId={focusedHighlightId}
           onClose={() => setSidebarOpen(false)}

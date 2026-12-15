@@ -1,0 +1,108 @@
+import type {
+  HighlightColor,
+  HighlightLabels,
+  HighlightRecord,
+  HighlightRole,
+} from '@/db/types';
+import { getHighlightLabel } from '../constants';
+
+export type SummaryLength = 'short' | 'medium' | 'long';
+
+function escapeMarkdown(text: string): string {
+  return text.replace(/[\\`*_[\]<>#|]/g, '\\$&');
+}
+
+function formatNote(note: string): string {
+  const lines = note.trim().split('\n').map(escapeMarkdown);
+  return `> **Nota:** ${lines.join('\n> ')}`;
+}
+
+/**
+ * Converts highlights (already in reading order) to Markdown. Each label's
+ * role decides the output: headings, plain text, quoted examples or key points.
+ */
+export function highlightsToMarkdown(
+  title: string,
+  highlights: HighlightRecord[],
+  labels: HighlightLabels,
+): string {
+  const blocks = highlights.map((h) => {
+    const { name, role } = getHighlightLabel(labels, h.color);
+    const text = escapeMarkdown(h.selectedText);
+    const label = escapeMarkdown(name);
+    const page = `*(p. ${h.pageNumber})*`;
+
+    const formatted: Record<HighlightRole, string> = {
+      heading1: `# ${text}`,
+      heading2: `## ${text}`,
+      text: `${text} ${page}`,
+      example: `> **${label}:** ${text} ${page}`,
+      key: `**${label}:** ${text} ${page}`,
+    };
+    const block = formatted[role];
+    return h.note ? `${block}\n\n${formatNote(h.note)}` : block;
+  });
+
+  return `${[`*Subrayados de ${escapeMarkdown(title)}*`, ...blocks].join('\n\n')}\n`;
+}
+
+const ROLE_HINTS: Record<HighlightRole, string> = {
+  heading1: 'título principal: abre una sección del resumen',
+  heading2: 'subtítulo: abre una subsección',
+  text: 'contenido a explicar',
+  example: 'ejemplo: úsalo para ilustrar la idea más cercana',
+  key: 'dato clave: no puede faltar en el resumen',
+};
+
+const LENGTH_HINTS: Record<SummaryLength, string> = {
+  short: 'Sé breve: solo las ideas centrales, en media página como máximo.',
+  medium: 'Extensión media: todas las ideas subrayadas, sin repetir.',
+  long: 'Sé detallado: desarrolla cada idea subrayada y explica cómo se relacionan.',
+};
+
+/** Prompt ready to paste into a Claude chat. */
+export function buildSummaryPrompt(
+  title: string,
+  highlights: HighlightRecord[],
+  labels: HighlightLabels,
+  length: SummaryLength,
+): string {
+  const usedColors = [...new Set<HighlightColor>(highlights.map((h) => h.color))];
+  const legend = usedColors.map((color) => {
+    const { name, role } = getHighlightLabel(labels, color);
+    return `- ${name}: ${ROLE_HINTS[role]}`;
+  });
+  const items = highlights.map((h) => {
+    const { name } = getHighlightLabel(labels, h.color);
+    const note = h.note ? ` [Mi nota: ${h.note.replace(/\s+/g, ' ')}]` : '';
+    return `[p. ${h.pageNumber}] [${name}] ${h.selectedText}${note}`;
+  });
+
+  return `Escribe un resumen de estudio a partir de lo que subrayé en el PDF "${title}".
+
+Cada subrayado tiene una etiqueta que indica su papel:
+${legend.join('\n')}
+
+Reglas:
+- Básate solo en los subrayados y en mis notas. Si algo queda incompleto o ambiguo, dilo en lugar de inventarlo.
+- Organiza el resumen con los encabezados subrayados, en el orden del documento.
+- Indica la página de cada idea, por ejemplo (p. 3).
+- ${LENGTH_HINTS[length]}
+- Escribe en el idioma de los subrayados. Responde solo con el resumen, en Markdown.
+
+<subrayados>
+${items.join('\n')}
+</subrayados>`;
+}
+
+export function downloadMarkdown(content: string, fileName: string): void {
+  const safeName = fileName.replace(/[\\/:*?"<>|]+/g, '-').trim();
+  const url = URL.createObjectURL(
+    new Blob([content], { type: 'text/markdown;charset=utf-8' }),
+  );
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${safeName}.md`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

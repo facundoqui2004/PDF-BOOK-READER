@@ -1,0 +1,168 @@
+import { useMemo, useState } from 'react';
+import { Copy, Download, Sparkles } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { documentsRepo } from '@/db/repositories/documents.repo';
+import type {
+  DocumentRecord,
+  HighlightLabels,
+  HighlightRecord,
+} from '@/db/types';
+import {
+  buildSummaryPrompt,
+  downloadMarkdown,
+  highlightsToMarkdown,
+  type SummaryLength,
+} from '../utils/studyNotes';
+
+interface StudyNotesPanelProps {
+  document: DocumentRecord;
+  highlights: HighlightRecord[];
+  labels: HighlightLabels;
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    toast.error('No se pudo copiar el texto.');
+    return false;
+  }
+}
+
+/** Markdown export of the highlights plus the Claude summary workflow. */
+export function StudyNotesPanel({
+  document,
+  highlights,
+  labels,
+}: StudyNotesPanelProps) {
+  const [length, setLength] = useState<SummaryLength>('medium');
+  const [summary, setSummary] = useState(document.summary ?? '');
+  const isEmpty = highlights.length === 0;
+
+  const markdown = useMemo(
+    () => highlightsToMarkdown(document.title, highlights, labels),
+    [document.title, highlights, labels],
+  );
+
+  const copyForClaude = async () => {
+    const prompt = buildSummaryPrompt(
+      document.title,
+      highlights,
+      labels,
+      length,
+    );
+    if (await copyText(prompt)) {
+      toast.success('Copiado. Pégalo en tu chat de Claude.', {
+        action: {
+          label: 'Abrir Claude',
+          onClick: () =>
+            window.open('https://claude.ai/new', '_blank', 'noopener'),
+        },
+      });
+    }
+  };
+
+  const handleSummaryChange = (value: string) => {
+    setSummary(value);
+    documentsRepo.updateSummary(document.id, value).catch(() => {
+      toast.error('No se pudo guardar el resumen.');
+    });
+  };
+
+  return (
+    <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
+      <section className="space-y-2">
+        <h3 className="text-xs font-semibold">Subrayados en Markdown</h3>
+        {isEmpty ? (
+          <p className="text-xs text-muted-foreground">
+            Subraya texto en el PDF y aquí aparecerá convertido a Markdown.
+          </p>
+        ) : (
+          <pre
+            data-testid="markdown-preview"
+            className="max-h-56 overflow-y-auto rounded-md border bg-muted/40 p-2.5 font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap"
+          >
+            {markdown}
+          </pre>
+        )}
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 flex-1 gap-1.5 text-xs"
+            disabled={isEmpty}
+            onClick={() =>
+              downloadMarkdown(markdown, `Subrayados - ${document.title}`)
+            }
+          >
+            <Download className="size-3.5" />
+            Descargar .md
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5 text-xs"
+            disabled={isEmpty}
+            onClick={async () => {
+              if (await copyText(markdown)) toast.success('Markdown copiado.');
+            }}
+          >
+            <Copy className="size-3.5" />
+            Copiar .md
+          </Button>
+        </div>
+      </section>
+
+      <section className="space-y-2 border-t pt-4">
+        <h3 className="text-xs font-semibold">Resumen con Claude</h3>
+        <div className="flex gap-2">
+          <select
+            value={length}
+            onChange={(e) => setLength(e.target.value as SummaryLength)}
+            aria-label="Extensión del resumen"
+            className="h-8 rounded-md border bg-background px-2 text-xs"
+          >
+            <option value="short">Breve</option>
+            <option value="medium">Normal</option>
+            <option value="long">Detallado</option>
+          </select>
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 flex-1 gap-1.5 text-xs"
+            disabled={isEmpty}
+            onClick={() => void copyForClaude()}
+          >
+            <Sparkles className="size-3.5" />
+            Copiar para Claude
+          </Button>
+        </div>
+        <Textarea
+          value={summary}
+          onChange={(e) => handleSummaryChange(e.target.value)}
+          aria-label="Resumen"
+          placeholder="Pega aquí la respuesta de Claude. Se guarda junto al PDF."
+          rows={10}
+          className="resize-y font-mono text-xs"
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 w-full gap-1.5 text-xs"
+          disabled={!summary.trim()}
+          onClick={() =>
+            downloadMarkdown(summary, `Resumen - ${document.title}`)
+          }
+        >
+          <Download className="size-3.5" />
+          Descargar resumen (.md)
+        </Button>
+      </section>
+    </div>
+  );
+}

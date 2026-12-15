@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/tooltip';
 import type { HighlightColor, HighlightRecord } from '@/db/types';
 import { HIGHLIGHT_COLORS } from '../constants';
+import { useHighlightLabels } from '../hooks/useHighlightLabels';
 import type { PopoverAnchor } from '../utils/selectionGeometry';
 
 interface HighlightEditPopoverProps {
@@ -35,7 +36,9 @@ export function HighlightEditPopover({
   const [note, setNote] = useState(highlight.note ?? '');
   const [isSaving, setIsSaving] = useState(false);
 
-  const popoverWidth = 310;
+  const labels = useHighlightLabels();
+
+  const popoverWidth = 330;
   const clampedLeft = Math.min(
     window.innerWidth - popoverWidth / 2 - 12,
     Math.max(popoverWidth / 2 + 12, anchor.x),
@@ -98,7 +101,7 @@ export function HighlightEditPopover({
                   <button
                     type="button"
                     onClick={() => void handleColorChange(c.id)}
-                    aria-label={`Cambiar color a ${c.label}`}
+                    aria-label={`Cambiar etiqueta a ${labels[c.id].name}`}
                     className={`flex size-5 items-center justify-center rounded-full border transition-transform hover:scale-110 cursor-pointer ${c.swatchClass} ${c.borderClass} ${
                       isActive ? 'ring-2 ring-foreground ring-offset-1' : ''
                     }`}
@@ -106,7 +109,7 @@ export function HighlightEditPopover({
                     {isActive && <Check className="size-3 text-zinc-900" />}
                   </button>
                 </TooltipTrigger>
-                <TooltipContent side="top">{c.label}</TooltipContent>
+                <TooltipContent side="top">{labels[c.id].name}</TooltipContent>
               </Tooltip>
             );
           })}

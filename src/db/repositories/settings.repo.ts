@@ -32,6 +32,10 @@ export const settingsRepo = {
       ...DEFAULT_SETTINGS,
       ...stored,
       id: SETTINGS_ID,
+      highlightLabels: {
+        ...DEFAULT_SETTINGS.highlightLabels,
+        ...stored.highlightLabels,
+      },
       translation: {
         ...DEFAULT_SETTINGS.translation,
         ...stored.translation,

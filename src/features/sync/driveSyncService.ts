@@ -4,6 +4,7 @@ import type {
   DocumentRecord,
   FitMode,
   FolderRecord,
+  HighlightLabels,
   HighlightRecord,
   ThemeMode,
   TranslationProviderId,
@@ -28,6 +29,7 @@ interface SyncedPreferences {
   defaultZoom: number;
   defaultFitMode: FitMode;
   defaultViewMode?: ViewMode;
+  highlightLabels?: HighlightLabels;
   translationProvider: TranslationProviderId;
   sourceLang: string;
   targetLang: string;
@@ -217,7 +219,17 @@ export async function runGoogleDriveSync(
         localDoc.lastOpenedAt >= remoteDoc.lastOpenedAt
           ? stripCoverBlob(localDoc)
           : remoteDoc;
-      mergedDocs.push(winner);
+      // The summary has its own timestamp: opening the PDF on another device
+      // must not discard a summary written here, or vice versa.
+      const summarySource =
+        (localDoc.summaryUpdatedAt ?? 0) >= (remoteDoc.summaryUpdatedAt ?? 0)
+          ? localDoc
+          : remoteDoc;
+      mergedDocs.push({
+        ...winner,
+        summary: summarySource.summary,
+        summaryUpdatedAt: summarySource.summaryUpdatedAt,
+      });
 
       // Ensure remote binary exists
       if (!remotePdfMap.has(`${id}.pdf`)) {
@@ -387,6 +399,7 @@ export async function runGoogleDriveSync(
     defaultZoom: localSettings.defaultZoom,
     defaultFitMode: localSettings.defaultFitMode,
     defaultViewMode: localSettings.defaultViewMode,
+    highlightLabels: localSettings.highlightLabels,
     translationProvider: localSettings.translation.provider,
     sourceLang: localSettings.translation.sourceLang,
     targetLang: localSettings.translation.targetLang,
@@ -405,6 +418,9 @@ export async function runGoogleDriveSync(
       defaultFitMode: remoteState.preferences.defaultFitMode,
       ...(remoteState.preferences.defaultViewMode
         ? { defaultViewMode: remoteState.preferences.defaultViewMode }
+        : {}),
+      ...(remoteState.preferences.highlightLabels
+        ? { highlightLabels: remoteState.preferences.highlightLabels }
         : {}),
       translation: {
         provider: remoteState.preferences.translationProvider,
