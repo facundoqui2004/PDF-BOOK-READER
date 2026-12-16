@@ -79,6 +79,45 @@ export function getTextOrderAt(
 }
 
 /**
+ * Reading position of a captured region: right after the closest text above it
+ * in the same column, or before the first text below. The half step keeps it
+ * between the text fragments on either side.
+ */
+export function getCaptureTextOrder(
+  pageEl: HTMLElement,
+  rect: NormalizedRect,
+): number | undefined {
+  const textLayer = pageEl.querySelector('.textLayer');
+  if (!textLayer) return undefined;
+  const page = pageEl.getBoundingClientRect();
+  const left = page.left + rect.x * page.width;
+  const right = left + rect.width * page.width;
+  const top = page.top + rect.y * page.height;
+
+  const walker = document.createTreeWalker(textLayer, NodeFilter.SHOW_TEXT);
+  let order = 0;
+  let above: { y: number; order: number } | null = null;
+  let below: { y: number; order: number } | null = null;
+  while (walker.nextNode()) {
+    const text = walker.currentNode.textContent ?? '';
+    const box = walker.currentNode.parentElement?.getBoundingClientRect();
+    if (text.trim() && box && box.left < right && box.right > left) {
+      const y = box.top + box.height / 2;
+      if (y < top) {
+        if (!above || y >= above.y - 1) {
+          above = { y, order: order + text.length };
+        }
+      } else if (!below || y < below.y - 1) {
+        below = { y, order };
+      }
+    }
+    order += text.length;
+  }
+  const nearest = above ?? below;
+  return nearest ? nearest.order - 0.5 : undefined;
+}
+
+/**
  * Merges fragmented PDF.js span rects that belong to the same visual line
  * into smooth, continuous bounding boxes.
  */

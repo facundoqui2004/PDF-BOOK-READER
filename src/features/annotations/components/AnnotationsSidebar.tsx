@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
 import {
+  Crop,
   Highlighter,
   MessageSquareText,
   Pencil,
@@ -25,13 +27,16 @@ import {
   HIGHLIGHT_COLORS,
 } from '../constants';
 import { useHighlightLabels } from '../hooks/useHighlightLabels';
+import { isCapture } from '../utils/captureImages';
+import { CaptureImage } from './CaptureImage';
 import { LabelsEditor } from './LabelsEditor';
 import { StudyNotesPanel } from './StudyNotesPanel';
 
-type FilterMode = 'all' | 'notes' | HighlightColor;
+type FilterMode = 'all' | 'notes' | 'captures' | HighlightColor;
 
 interface AnnotationsSidebarProps {
   isOpen: boolean;
+  pdf: PDFDocumentProxy | null;
   document: DocumentRecord | null;
   highlights: HighlightRecord[];
   focusedHighlightId?: string | null;
@@ -46,6 +51,7 @@ interface AnnotationsSidebarProps {
 
 export function AnnotationsSidebar({
   isOpen,
+  pdf,
   document,
   highlights,
   focusedHighlightId,
@@ -66,14 +72,22 @@ export function AnnotationsSidebar({
     const q = query.trim().toLowerCase();
     return highlights.filter((h) => {
       if (filter === 'notes' && !h.note) return false;
-      if (filter !== 'all' && filter !== 'notes' && h.color !== filter) {
+      if (filter === 'captures' && !isCapture(h)) return false;
+      if (
+        filter !== 'all' &&
+        filter !== 'notes' &&
+        filter !== 'captures' &&
+        (isCapture(h) || h.color !== filter)
+      ) {
         return false;
       }
       if (!q) return true;
       return (
         h.selectedText.toLowerCase().includes(q) ||
         (h.note?.toLowerCase().includes(q) ?? false) ||
-        getHighlightLabel(labels, h.color).name.toLowerCase().includes(q) ||
+        (isCapture(h) ? 'captura' : getHighlightLabel(labels, h.color).name)
+          .toLowerCase()
+          .includes(q) ||
         `página ${h.pageNumber}`.includes(q)
       );
     });
@@ -161,6 +175,7 @@ export function AnnotationsSidebar({
         document && (
           <StudyNotesPanel
             key={document.id}
+            pdf={pdf}
             document={document}
             highlights={highlights}
             labels={labels}
@@ -199,6 +214,16 @@ export function AnnotationsSidebar({
               >
                 <MessageSquareText className="size-3" />
                 Con nota
+              </Button>
+              <Button
+                type="button"
+                variant={filter === 'captures' ? 'secondary' : 'ghost'}
+                size="sm"
+                className="h-6 gap-1 px-2 text-[11px]"
+                onClick={() => setFilter('captures')}
+              >
+                <Crop className="size-3" />
+                Capturas
               </Button>
 
               <div className="ml-auto flex items-center gap-1">
@@ -267,12 +292,18 @@ export function AnnotationsSidebar({
                       {/* Top row: page badge + actions */}
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span
-                            className={`size-2.5 rounded-full border ${colorCfg.swatchClass} ${colorCfg.borderClass}`}
-                          />
+                          {isCapture(h) ? (
+                            <Crop className="size-3 text-muted-foreground" />
+                          ) : (
+                            <span
+                              className={`size-2.5 rounded-full border ${colorCfg.swatchClass} ${colorCfg.borderClass}`}
+                            />
+                          )}
                           <span className="text-[11px] font-medium text-muted-foreground">
-                            {getHighlightLabel(labels, h.color).name} · Página{' '}
-                            {h.pageNumber}
+                            {isCapture(h)
+                              ? 'Captura'
+                              : getHighlightLabel(labels, h.color).name}{' '}
+                            · Página {h.pageNumber}
                           </span>
                         </div>
 
@@ -296,19 +327,27 @@ export function AnnotationsSidebar({
                             size="icon"
                             className="size-6 text-destructive hover:text-destructive"
                             onClick={() => void onDeleteHighlight(h.id)}
-                            aria-label="Eliminar subrayado"
+                            aria-label="Eliminar anotación"
                           >
                             <Trash2 className="size-3" />
                           </Button>
                         </div>
                       </div>
 
-                      {/* Quoted highlighted fragment */}
-                      <blockquote
-                        className={`border-l-2 pl-2.5 text-xs leading-relaxed text-foreground/90 line-clamp-3 ${colorCfg.borderClass}`}
-                      >
-                        {h.selectedText}
-                      </blockquote>
+                      {/* Captured image or quoted highlighted fragment */}
+                      {isCapture(h) ? (
+                        <CaptureImage
+                          pdf={pdf}
+                          capture={h}
+                          className="max-h-48"
+                        />
+                      ) : (
+                        <blockquote
+                          className={`border-l-2 pl-2.5 text-xs leading-relaxed text-foreground/90 line-clamp-3 ${colorCfg.borderClass}`}
+                        >
+                          {h.selectedText}
+                        </blockquote>
+                      )}
 
                       {/* Note viewer or inline editor */}
                       {isEditing ? (
@@ -335,7 +374,7 @@ export function AnnotationsSidebar({
                           />
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-1">
-                              {HIGHLIGHT_COLORS.map((c) => (
+                              {!isCapture(h) && HIGHLIGHT_COLORS.map((c) => (
                                 <button
                                   key={c.id}
                                   type="button"

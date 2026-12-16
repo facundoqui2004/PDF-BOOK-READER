@@ -31,7 +31,11 @@ export function useDocumentHighlights(documentId: string) {
   const createHighlight = useCallback(async (input: CreateHighlightInput) => {
     const created = await highlightsRepo.create(input);
     toast.success(
-      input.note?.trim() ? 'Subrayado y nota guardados.' : 'Texto subrayado.',
+      input.kind === 'capture'
+        ? 'Captura agregada al Markdown.'
+        : input.note?.trim()
+          ? 'Subrayado y nota guardados.'
+          : 'Texto subrayado.',
     );
     return created;
   }, []);
@@ -45,7 +49,7 @@ export function useDocumentHighlights(documentId: string) {
 
   const deleteHighlight = useCallback(async (id: string) => {
     await highlightsRepo.remove(id);
-    toast.success('Subrayado eliminado.');
+    toast.success('Anotación eliminada.');
   }, []);
 
   return {

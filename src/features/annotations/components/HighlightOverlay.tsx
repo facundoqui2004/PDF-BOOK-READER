@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { MessageSquareText } from 'lucide-react';
 import type { HighlightRecord } from '@/db/types';
 import { getHighlightColor } from '../constants';
+import { isCapture } from '../utils/captureImages';
 
 interface HighlightOverlayProps {
   highlights: HighlightRecord[];
@@ -20,6 +21,7 @@ export const HighlightOverlay = memo(function HighlightOverlay({
         const styleCfg = getHighlightColor(highlight.color);
         const isFocused = focusedHighlightId === highlight.id;
         const firstRect = highlight.rects[0];
+        const capture = isCapture(highlight);
 
         return (
           <div key={highlight.id} data-highlight-id={highlight.id}>
@@ -28,13 +30,13 @@ export const HighlightOverlay = memo(function HighlightOverlay({
                 key={idx}
                 className={`absolute rounded-[2px] transition-shadow duration-300 mix-blend-multiply dark:mix-blend-normal ${
                   isFocused ? 'animate-pulse' : ''
-                }`}
+                } ${capture ? 'border-2 border-dashed border-primary/60' : ''}`}
                 style={{
                   left: `${rect.x * 100}%`,
                   top: `${rect.y * 100}%`,
                   width: `${rect.width * 100}%`,
                   height: `${rect.height * 100}%`,
-                  backgroundColor: styleCfg.overlayBg,
+                  backgroundColor: capture ? undefined : styleCfg.overlayBg,
                   boxShadow: isFocused
                     ? `0 0 0 2px ${styleCfg.overlayActiveRing}`
                     : undefined,

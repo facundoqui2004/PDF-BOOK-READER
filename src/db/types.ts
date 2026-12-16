@@ -67,6 +67,8 @@ export interface HighlightRecord {
   id: string;
   documentId: string;
   pageNumber: number;
+  /** 'capture' is an image region (rects[0]) with no text. Default: text. */
+  kind?: 'text' | 'capture';
   color: HighlightColor;
   selectedText: string;
   note?: string;

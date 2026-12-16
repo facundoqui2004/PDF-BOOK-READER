@@ -21,6 +21,7 @@ interface UseReaderShortcutsOptions {
   onToggleLineFocus: () => void;
   onDisableLineFocus: () => void;
   onToggleSpeech?: () => void;
+  onToggleCapture: () => void;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -54,6 +55,7 @@ export function useReaderShortcuts({
   onToggleLineFocus,
   onDisableLineFocus,
   onToggleSpeech,
+  onToggleCapture,
 }: UseReaderShortcutsOptions) {
   // Keyboard shortcuts
   useEffect(() => {
@@ -90,6 +92,13 @@ export function useReaderShortcuts({
       if (!mod && !e.altKey && onToggleSpeech && e.key.toLowerCase() === 'v') {
         e.preventDefault();
         onToggleSpeech();
+        return;
+      }
+
+      // Press C to select a page region as an image
+      if (!mod && !e.altKey && !e.repeat && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        onToggleCapture();
         return;
       }
 
@@ -184,6 +193,7 @@ export function useReaderShortcuts({
     onToggleLineFocus,
     onDisableLineFocus,
     onToggleSpeech,
+    onToggleCapture,
   ]);
 
   // Ctrl/Cmd + Wheel zoom inside PDF viewport

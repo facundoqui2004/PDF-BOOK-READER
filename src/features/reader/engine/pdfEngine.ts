@@ -3,6 +3,7 @@ import {
   getDocument,
   type PDFDocumentProxy,
 } from 'pdfjs-dist';
+import type { NormalizedRect } from '@/db/types';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -71,6 +72,31 @@ async function renderCoverThumbnail(
   } catch {
     return undefined;
   }
+}
+
+/** Draws a region of a page, free of highlights and themes, as a JPEG data URL. */
+export async function renderPageRegion(
+  pdf: PDFDocumentProxy,
+  pageNumber: number,
+  rect: NormalizedRect,
+): Promise<string> {
+  const maxSide = 1600;
+  const page = await pdf.getPage(pageNumber);
+  const base = page.getViewport({ scale: 1 });
+  const width = rect.width * base.width;
+  const height = rect.height * base.height;
+  const scale = Math.min(3, maxSide / width, maxSide / height);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const viewport = page.getViewport({
+    scale,
+    offsetX: -rect.x * base.width * scale,
+    offsetY: -rect.y * base.height * scale,
+  });
+  await page.render({ canvas, viewport }).promise;
+  return canvas.toDataURL('image/jpeg', 0.9);
 }
 
 export async function extractPdfMetadataAndCover(

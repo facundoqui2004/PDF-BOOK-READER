@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  Crop,
   FileText,
   GalleryVertical,
   Maximize2,
@@ -49,6 +50,8 @@ interface ReaderToolbarProps {
   onSetViewMode: (mode: ViewMode) => void;
   onToggleLineFocus: () => void;
   onToggleSpeech?: () => void;
+  isCapturing: boolean;
+  onToggleCapture: () => void;
   onToggleSearch: () => void;
   onToggleSidebar?: () => void;
   sidebarOpen?: boolean;
@@ -74,6 +77,8 @@ export function ReaderToolbar({
   onSetViewMode,
   onToggleLineFocus,
   onToggleSpeech,
+  isCapturing,
+  onToggleCapture,
   onToggleSearch,
   onToggleSidebar,
   sidebarOpen = false,
@@ -354,6 +359,26 @@ export function ReaderToolbar({
       {/* Right: Google Account, Search, Theme, Sidebar, Settings */}
       <div className="flex shrink-0 items-center justify-end gap-1 xl:flex-1">
         <GoogleAccountButton compact />
+
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant={isCapturing ? 'default' : 'ghost'}
+              size="icon"
+              className="size-8"
+              onClick={onToggleCapture}
+              aria-label="Capturar una zona de la página"
+              aria-pressed={isCapturing}
+            >
+              <Crop className="size-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            {isCapturing
+              ? 'Cancelar captura (Esc)'
+              : 'Capturar imagen para el Markdown (C)'}
+          </TooltipContent>
+        </Tooltip>
 
         <Tooltip>
           <TooltipTrigger asChild>

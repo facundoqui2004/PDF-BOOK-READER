@@ -5,6 +5,7 @@ import type {
   HighlightRole,
 } from '@/db/types';
 import { getHighlightLabel } from '../constants';
+import { isCapture } from './captureImages';
 
 export type SummaryLength = 'short' | 'medium' | 'long';
 
@@ -20,13 +21,21 @@ function formatNote(note: string): string {
 /**
  * Converts highlights (already in reading order) to Markdown. Each label's
  * role decides the output: headings, plain text, quoted examples or key points.
+ * Captures are embedded from `images` (data URLs by highlight id), so the file
+ * needs no attachments; without it they show a short placeholder.
  */
 export function highlightsToMarkdown(
   title: string,
   highlights: HighlightRecord[],
   labels: HighlightLabels,
+  images?: Map<string, string>,
 ): string {
   const blocks = highlights.map((h) => {
+    if (isCapture(h)) {
+      const src = images?.get(h.id) ?? 'imagen-incluida-al-exportar';
+      const image = `![Captura de la página ${h.pageNumber}](${src})\n\n*(p. ${h.pageNumber})*`;
+      return h.note ? `${image}\n\n${formatNote(h.note)}` : image;
+    }
     const { name, role } = getHighlightLabel(labels, h.color);
     const text = escapeMarkdown(h.selectedText);
     const label = escapeMarkdown(name);
@@ -67,14 +76,24 @@ export function buildSummaryPrompt(
   labels: HighlightLabels,
   length: SummaryLength,
 ): string {
-  const usedColors = [...new Set<HighlightColor>(highlights.map((h) => h.color))];
+  const usedColors = [
+    ...new Set<HighlightColor>(
+      highlights.filter((h) => !isCapture(h)).map((h) => h.color),
+    ),
+  ];
   const legend = usedColors.map((color) => {
     const { name, role } = getHighlightLabel(labels, color);
     return `- ${name}: ${ROLE_HINTS[role]}`;
   });
+  if (highlights.some(isCapture)) {
+    legend.push(
+      '- Captura: imagen del PDF que no se incluye aquí; usa solo lo que diga mi nota',
+    );
+  }
   const items = highlights.map((h) => {
-    const { name } = getHighlightLabel(labels, h.color);
     const note = h.note ? ` [Mi nota: ${h.note.replace(/\s+/g, ' ')}]` : '';
+    if (isCapture(h)) return `[p. ${h.pageNumber}] [Captura]${note}`;
+    const { name } = getHighlightLabel(labels, h.color);
     return `[p. ${h.pageNumber}] [${name}] ${h.selectedText}${note}`;
   });
 

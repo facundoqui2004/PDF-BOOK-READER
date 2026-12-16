@@ -8,6 +8,7 @@ import type {
 export interface CreateHighlightInput {
   documentId: string;
   pageNumber: number;
+  kind?: HighlightRecord['kind'];
   color: HighlightColor;
   selectedText: string;
   note?: string;
@@ -64,6 +65,7 @@ export const highlightsRepo = {
       id: crypto.randomUUID(),
       documentId: input.documentId,
       pageNumber: input.pageNumber,
+      ...(input.kind ? { kind: input.kind } : {}),
       color: input.color,
       selectedText: input.selectedText,
       note: input.note?.trim() || undefined,

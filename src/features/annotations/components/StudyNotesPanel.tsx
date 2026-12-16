@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Copy, Download, Sparkles } from 'lucide-react';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -9,6 +10,7 @@ import type {
   HighlightLabels,
   HighlightRecord,
 } from '@/db/types';
+import { getCaptureImages } from '../utils/captureImages';
 import {
   buildSummaryPrompt,
   downloadMarkdown,
@@ -17,6 +19,7 @@ import {
 } from '../utils/studyNotes';
 
 interface StudyNotesPanelProps {
+  pdf: PDFDocumentProxy | null;
   document: DocumentRecord;
   highlights: HighlightRecord[];
   labels: HighlightLabels;
@@ -34,6 +37,7 @@ async function copyText(text: string): Promise<boolean> {
 
 /** Markdown export of the highlights plus the Claude summary workflow. */
 export function StudyNotesPanel({
+  pdf,
   document,
   highlights,
   labels,
@@ -42,10 +46,31 @@ export function StudyNotesPanel({
   const [summary, setSummary] = useState(document.summary ?? '');
   const isEmpty = highlights.length === 0;
 
-  const markdown = useMemo(
+  // The preview leaves the images out: embedded, they are very long
+  const preview = useMemo(
     () => highlightsToMarkdown(document.title, highlights, labels),
     [document.title, highlights, labels],
   );
+
+  const exportMarkdown = async (
+    deliver: (markdown: string) => void | Promise<void>,
+  ) => {
+    if (!pdf) return;
+    let markdown: string;
+    try {
+      const images = await getCaptureImages(pdf, highlights);
+      markdown = highlightsToMarkdown(
+        document.title,
+        highlights,
+        labels,
+        images,
+      );
+    } catch {
+      toast.error('No se pudieron generar las capturas.');
+      return;
+    }
+    await deliver(markdown);
+  };
 
   const copyForClaude = async () => {
     const prompt = buildSummaryPrompt(
@@ -78,14 +103,15 @@ export function StudyNotesPanel({
         <h3 className="text-xs font-semibold">Subrayados en Markdown</h3>
         {isEmpty ? (
           <p className="text-xs text-muted-foreground">
-            Subraya texto en el PDF y aquí aparecerá convertido a Markdown.
+            Subraya texto o captura una zona del PDF y aquí aparecerá en
+            Markdown.
           </p>
         ) : (
           <pre
             data-testid="markdown-preview"
             className="max-h-56 overflow-y-auto rounded-md border bg-muted/40 p-2.5 font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap"
           >
-            {markdown}
+            {preview}
           </pre>
         )}
         <div className="flex gap-2">
@@ -93,9 +119,11 @@ export function StudyNotesPanel({
             type="button"
             size="sm"
             className="h-8 flex-1 gap-1.5 text-xs"
-            disabled={isEmpty}
+            disabled={isEmpty || !pdf}
             onClick={() =>
-              downloadMarkdown(markdown, `Subrayados - ${document.title}`)
+              void exportMarkdown((markdown) =>
+                downloadMarkdown(markdown, `Subrayados - ${document.title}`),
+              )
             }
           >
             <Download className="size-3.5" />
@@ -106,10 +134,14 @@ export function StudyNotesPanel({
             variant="outline"
             size="sm"
             className="h-8 gap-1.5 text-xs"
-            disabled={isEmpty}
-            onClick={async () => {
-              if (await copyText(markdown)) toast.success('Markdown copiado.');
-            }}
+            disabled={isEmpty || !pdf}
+            onClick={() =>
+              void exportMarkdown(async (markdown) => {
+                if (await copyText(markdown)) {
+                  toast.success('Markdown copiado.');
+                }
+              })
+            }
           >
             <Copy className="size-3.5" />
             Copiar .md

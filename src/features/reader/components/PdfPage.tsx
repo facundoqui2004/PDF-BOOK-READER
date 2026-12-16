@@ -229,9 +229,10 @@ export const PdfPage = memo(function PdfPage({
         className="pdf-page-canvas block select-none"
       />
 
-      {/* Annotations / Highlights layer slot (z-1, below textLayer so selection stays native) */}
+      {/* Annotations / Highlights layer slot (z-1, below textLayer so selection stays native;
+          above it while a capture layer needs the pointer) */}
       {renderOverlay && (
-        <div className="pointer-events-none absolute inset-0 z-[1]">
+        <div className="pointer-events-none absolute inset-0 z-[1] has-[[data-capture-layer]]:z-[3]">
           {renderOverlay({
             pageNumber,
             width: renderedSize.width,

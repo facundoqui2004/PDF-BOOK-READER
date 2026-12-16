@@ -9,19 +9,23 @@ import {
   type FitMode,
   type HighlightColor,
   type HighlightRecord,
+  type NormalizedRect,
   type ReadingProgress,
   type ViewMode,
 } from '@/db/types';
 import type { SettingsTabId } from '@/features/settings/SettingsDialog';
 import { AnnotationsSidebar } from '@/features/annotations/components/AnnotationsSidebar';
+import { CaptureLayer } from '@/features/annotations/components/CaptureLayer';
 import { HighlightEditPopover } from '@/features/annotations/components/HighlightEditPopover';
 import { HighlightOverlay } from '@/features/annotations/components/HighlightOverlay';
 import { SelectionPopover } from '@/features/annotations/components/SelectionPopover';
 import { colorFromShortcut } from '@/features/annotations/constants';
 import { useDocumentHighlights } from '@/features/annotations/hooks/useDocumentHighlights';
 import { useTextSelection } from '@/features/annotations/hooks/useTextSelection';
+import { isCapture } from '@/features/annotations/utils/captureImages';
 import {
   cleanSelectedText,
+  getCaptureTextOrder,
   getTextOrderAt,
   pointHitsNormalizedRects,
   type CapturedSelection,
@@ -109,6 +113,7 @@ export function ReaderView({
   } | null>(null);
   const [activeTranslation, setActiveTranslation] =
     useState<ActiveTranslation | null>(null);
+  const [isCapturing, setIsCapturing] = useState(false);
   const [containerRect, setContainerRect] = useState<{
     width: number;
     height: number;
@@ -388,6 +393,54 @@ export function ReaderView({
     [selection, createHighlight, documentId, clearSelection],
   );
 
+  const handleToggleCapture = useCallback(() => {
+    clearSelection();
+    setActiveHighlightEdit(null);
+    setActiveTranslation(null);
+    setIsCapturing((prev) => !prev);
+  }, [clearSelection]);
+
+  useEffect(() => {
+    if (!isCapturing) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsCapturing(false);
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [isCapturing]);
+
+  const handleCapture = useCallback(
+    async (
+      pageNumber: number,
+      rect: NormalizedRect,
+      release: { x: number; y: number },
+    ) => {
+      const pageEl = stageWrapperRef.current?.querySelector<HTMLElement>(
+        `[data-page-number="${pageNumber}"]`,
+      );
+      try {
+        const created = await createHighlight({
+          documentId,
+          pageNumber,
+          kind: 'capture',
+          color: 'green',
+          selectedText: '',
+          rects: [rect],
+          textOrder: pageEl ? getCaptureTextOrder(pageEl, rect) : undefined,
+        });
+        setIsCapturing(false);
+        // Open it right away so a note can be added
+        setActiveHighlightEdit({
+          id: created.id,
+          anchor: { x: release.x, top: release.y, bottom: release.y },
+        });
+      } catch {
+        toast.error('No se pudo guardar la captura.');
+      }
+    },
+    [createHighlight, documentId],
+  );
+
   const handleTranslateSelection = useCallback(
     (text: string, anchor: PopoverAnchor) => {
       const captured = selection ?? undefined;
@@ -470,12 +523,11 @@ export function ReaderView({
       const ny = (e.clientY - pageRect.top) / pageRect.height;
 
       const pageHighlights = highlightsByPage.get(pageNumber);
-      const hit =
-        pageHighlights && pageHighlights.length > 0
-          ? [...pageHighlights]
-              .reverse()
-              .find((h) => pointHitsNormalizedRects(nx, ny, h.rects))
-          : undefined;
+      const hits = (pageHighlights ?? [])
+        .filter((h) => pointHitsNormalizedRects(nx, ny, h.rects))
+        .reverse();
+      // Highlights inside a captured region must stay clickable
+      const hit = hits.find((h) => !isCapture(h)) ?? hits[0];
 
       if (!hit) {
         if (lineReader.enabled && pageNumber === currentPage) {
@@ -484,7 +536,8 @@ export function ReaderView({
         return;
       }
 
-      const firstRect = hit.rects[0];
+      // Captures can be tall: anchor their popover to the click instead
+      const firstRect = isCapture(hit) ? undefined : hit.rects[0];
       const anchorTop = firstRect
         ? pageRect.top + firstRect.y * pageRect.height
         : e.clientY - 10;
@@ -513,7 +566,7 @@ export function ReaderView({
         lineReader.activeLine !== null &&
         ctx.pageNumber === currentPage;
 
-      if ((!pageHighlights || pageHighlights.length === 0) && !showLineFocus) {
+      if (!pageHighlights?.length && !showLineFocus && !isCapturing) {
         return null;
       }
 
@@ -528,6 +581,12 @@ export function ReaderView({
           {showLineFocus && lineReader.activeLine && (
             <LineFocusOverlay line={lineReader.activeLine} />
           )}
+          {isCapturing && (
+            <CaptureLayer
+              pageNumber={ctx.pageNumber}
+              onCapture={handleCapture}
+            />
+          )}
         </>
       );
     },
@@ -537,6 +596,8 @@ export function ReaderView({
       lineReader.enabled,
       lineReader.activeLine,
       currentPage,
+      isCapturing,
+      handleCapture,
     ],
   );
 
@@ -704,7 +765,11 @@ export function ReaderView({
     viewMode,
     lineFocusEnabled: lineReader.enabled,
     hasActiveOverlay: Boolean(
-      activeHighlightEdit || activeTranslation || selection || search.isOpen,
+      activeHighlightEdit ||
+        activeTranslation ||
+        selection ||
+        isCapturing ||
+        search.isOpen,
     ),
     onGoToPage: handleGoToPage,
     onZoomIn: handleZoomIn,
@@ -719,6 +784,7 @@ export function ReaderView({
     onToggleLineFocus: handleToggleLineFocus,
     onDisableLineFocus: handleDisableLineFocus,
     onToggleSpeech: speechReader.isSupported ? handleToggleSpeech : undefined,
+    onToggleCapture: handleToggleCapture,
   });
 
   const viewerInitialProgress = useMemo<ReadingProgress>(() => {
@@ -777,6 +843,8 @@ export function ReaderView({
         onSetViewMode={handleSetViewMode}
         onToggleLineFocus={handleToggleLineFocus}
         onToggleSpeech={handleToggleSpeech}
+        isCapturing={isCapturing}
+        onToggleCapture={handleToggleCapture}
         onToggleSearch={() =>
           search.isOpen ? search.closeSearch() : search.openSearch()
         }
@@ -867,6 +935,7 @@ export function ReaderView({
           {editingHighlight && activeHighlightEdit && !selection && (
             <HighlightEditPopover
               key={editingHighlight.id}
+              pdf={pdf}
               highlight={editingHighlight}
               anchor={activeHighlightEdit.anchor}
               onUpdate={updateHighlight}
@@ -904,6 +973,7 @@ export function ReaderView({
         {/* Collapsible right sidebar listing all document highlights & notes */}
         <AnnotationsSidebar
           isOpen={sidebarOpen}
+          pdf={pdf}
           document={liveDocument ?? null}
           highlights={highlights}
           focusedHighlightId={focusedHighlightId}

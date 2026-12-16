@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Check, Copy, Languages, Trash2, X } from 'lucide-react';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { Check, Copy, Crop, Languages, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -11,9 +12,12 @@ import {
 import type { HighlightColor, HighlightRecord } from '@/db/types';
 import { HIGHLIGHT_COLORS } from '../constants';
 import { useHighlightLabels } from '../hooks/useHighlightLabels';
+import { isCapture } from '../utils/captureImages';
 import type { PopoverAnchor } from '../utils/selectionGeometry';
+import { CaptureImage } from './CaptureImage';
 
 interface HighlightEditPopoverProps {
+  pdf: PDFDocumentProxy | null;
   highlight: HighlightRecord;
   anchor: PopoverAnchor;
   onUpdate: (
@@ -26,6 +30,7 @@ interface HighlightEditPopoverProps {
 }
 
 export function HighlightEditPopover({
+  pdf,
   highlight,
   anchor,
   onUpdate,
@@ -37,13 +42,14 @@ export function HighlightEditPopover({
   const [isSaving, setIsSaving] = useState(false);
 
   const labels = useHighlightLabels();
+  const capture = isCapture(highlight);
 
   const popoverWidth = 330;
   const clampedLeft = Math.min(
     window.innerWidth - popoverWidth / 2 - 12,
     Math.max(popoverWidth / 2 + 12, anchor.x),
   );
-  const placeBelow = anchor.top < 240;
+  const placeBelow = anchor.top < (capture ? 340 : 240);
   const topPosition = placeBelow ? anchor.bottom + 10 : anchor.top - 10;
 
   const handleColorChange = async (color: HighlightColor) => {
@@ -80,7 +86,7 @@ export function HighlightEditPopover({
     <div
       data-annotation-popover
       role="dialog"
-      aria-label="Editar subrayado"
+      aria-label={capture ? 'Editar captura' : 'Editar subrayado'}
       className="fixed z-50 rounded-xl border bg-popover/98 text-popover-foreground shadow-xl backdrop-blur-md animate-in fade-in-0 zoom-in-95 duration-120"
       style={{
         left: `${clampedLeft}px`,
@@ -93,7 +99,13 @@ export function HighlightEditPopover({
       {/* Top action bar */}
       <div className="flex items-center justify-between border-b px-2.5 py-2">
         <div className="flex items-center gap-1.5">
-          {HIGHLIGHT_COLORS.map((c) => {
+          {capture && (
+            <span className="flex items-center gap-1.5 text-xs font-medium">
+              <Crop className="size-3.5" />
+              Captura
+            </span>
+          )}
+          {!capture && HIGHLIGHT_COLORS.map((c) => {
             const isActive = highlight.color === c.id;
             return (
               <Tooltip key={c.id}>
@@ -116,7 +128,7 @@ export function HighlightEditPopover({
         </div>
 
         <div className="flex items-center gap-0.5">
-          {onTranslate && (
+          {!capture && onTranslate && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -134,21 +146,23 @@ export function HighlightEditPopover({
             </Tooltip>
           )}
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-7"
-                onClick={handleCopy}
-                aria-label="Copiar texto"
-              >
-                <Copy className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top">Copiar</TooltipContent>
-          </Tooltip>
+          {!capture && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-7"
+                  onClick={handleCopy}
+                  aria-label="Copiar texto"
+                >
+                  <Copy className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top">Copiar</TooltipContent>
+            </Tooltip>
+          )}
 
           <Tooltip>
             <TooltipTrigger asChild>
@@ -158,12 +172,14 @@ export function HighlightEditPopover({
                 size="icon"
                 className="size-7 text-destructive hover:text-destructive"
                 onClick={() => void handleDelete()}
-                aria-label="Eliminar subrayado"
+                aria-label={capture ? 'Eliminar captura' : 'Eliminar subrayado'}
               >
                 <Trash2 className="size-3.5" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="top">Eliminar subrayado</TooltipContent>
+            <TooltipContent side="top">
+              {capture ? 'Eliminar captura' : 'Eliminar subrayado'}
+            </TooltipContent>
           </Tooltip>
 
           <Button
@@ -181,9 +197,13 @@ export function HighlightEditPopover({
 
       {/* Quote + Note editor */}
       <div className="space-y-2.5 p-2.5">
-        <p className="line-clamp-3 rounded-md bg-muted/60 px-2 py-1.5 text-[11px] italic text-muted-foreground">
-          "{highlight.selectedText}"
-        </p>
+        {capture ? (
+          <CaptureImage pdf={pdf} capture={highlight} className="max-h-28" />
+        ) : (
+          <p className="line-clamp-3 rounded-md bg-muted/60 px-2 py-1.5 text-[11px] italic text-muted-foreground">
+            "{highlight.selectedText}"
+          </p>
+        )}
 
         <Textarea
           value={note}

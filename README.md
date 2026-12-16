@@ -36,6 +36,7 @@ Aplicación Web Progresiva (**PWA**) para lectura, gestión y estudio de libros 
 ### 3. Subrayado y anotaciones (estilo Adobe Acrobat)
 - Menú flotante contextual al seleccionar texto con **6 etiquetas por color**: Encabezado 1 (rojo), Encabezado 2 (naranja), Texto (verde), Ejemplo (amarillo), Definición (celeste) e Importante (violeta). Se pueden renombrar y cambiar de función desde el panel lateral.
 - **Exportación a Markdown (`.md`)**: cada etiqueta se convierte según su función (`#`, `##`, texto, cita o dato clave), con página y notas, en orden de lectura.
+- **Captura de imágenes**: con el botón de recorte (o la tecla `C`) arrastrás un recuadro sobre una figura, tabla o fórmula y queda incrustada en el `.md`, en su lugar del orden de lectura y con nota opcional. El archivo no necesita adjuntos.
 - **Resumen con Claude**: *Copiar para Claude* prepara los subrayados etiquetados para pegarlos en tu chat; la respuesta se guarda junto al PDF y se descarga en `.md`.
 - Notas y comentarios vinculados a cualquier fragmento subrayado (con atajo `Ctrl + Enter` para guardar).
 - Coordenadas guardadas en formato **normalizado `[0..1]`** respecto al tamaño de página para mantenerse alineadas a cualquier nivel de zoom.
@@ -73,6 +74,7 @@ Aplicación Web Progresiva (**PWA**) para lectura, gestión y estudio de libros 
 | `↑` / `↓` | Desplazamiento vertical suave (o línea anterior / siguiente en modo *Línea a línea*) |
 | `L` | Activar / desactivar la guía visual *Línea a línea* (en modo *Una página*) |
 | `V` | Iniciar / pausar el dictado de voz sincronizado línea por línea |
+| `C` | Capturar una zona de la página como imagen para el Markdown (`Esc` cancela) |
 | `Home` / `End` | Ir a la primera / última línea de la página (en modo *Línea a línea*) |
 | `Ctrl + rueda` | Zoom in / Zoom out manteniendo la línea actual |
 | `Ctrl + +` / `Ctrl + -` | Acercar / Alejar |
