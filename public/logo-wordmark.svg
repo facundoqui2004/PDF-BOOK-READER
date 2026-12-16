@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 512" fill="none">
+  <g>
+    <rect width="512" height="512" rx="112" fill="#18181B"/>
+    <path d="M132 116C132 98.3269 146.327 84 164 84H310L396 170V396C396 413.673 381.673 428 364 428H164C146.327 428 132 413.673 132 396V116Z" fill="#FAFAF9"/>
+    <path d="M310 84L396 170H334C320.745 170 310 159.255 310 146V84Z" fill="#D4D4D8"/>
+    <rect x="176" y="200" width="168" height="60" rx="12" fill="#FDE047"/>
+    <rect x="192" y="217" width="136" height="26" rx="13" fill="#27272A"/>
+    <rect x="176" y="300" width="168" height="22" rx="11" fill="#71717A"/>
+    <rect x="176" y="344" width="120" height="22" rx="11" fill="#71717A"/>
+  </g>
+  <g fill="#18181B" stroke="#18181B" stroke-width="40" stroke-linecap="round">
+    <!-- F -->
+    <path d="M600 170V342" />
+    <path d="M600 170H686" />
+    <path d="M600 250H660" />
+    <!-- o -->
+    <circle cx="809" cy="299" r="43" fill="none" />
+    <!-- l -->
+    <path d="M928 170V342" />
+    <!-- i -->
+    <path d="M1004 256V342" />
+    <!-- o -->
+    <circle cx="1123" cy="299" r="43" fill="none" />
+  </g>
+  <circle cx="1004" cy="178" r="20" fill="#18181B" />
+</svg>

@@ -21,7 +21,8 @@ import {
 
 const STATE_FILE_NAME = 'folio-sync-state.json';
 
-type SyncedDocumentMeta = Omit<DocumentRecord, 'coverBlob'>;
+/** Metadatos que viajan a Drive. `fromDrive` es solo local y nunca se sube. */
+type SyncedDocumentMeta = Omit<DocumentRecord, 'coverBlob' | 'fromDrive'>;
 
 interface SyncedPreferences {
   updatedAt: number;
@@ -59,8 +60,16 @@ export interface SyncSummary {
 }
 
 function stripCoverBlob(doc: DocumentRecord): SyncedDocumentMeta {
-  const { coverBlob: _cover, ...rest } = doc;
+  const { coverBlob: _cover, fromDrive: _fromDrive, ...rest } = doc;
   return rest;
+}
+
+/** Conserva el driveFileId si cualquiera de los dos lados lo tiene. */
+function pickDriveFileId(
+  local: DocumentRecord | undefined,
+  remote: SyncedDocumentMeta | undefined,
+): string | undefined {
+  return local?.driveFileId ?? remote?.driveFileId;
 }
 
 export async function runGoogleDriveSync(
@@ -225,10 +234,12 @@ export async function runGoogleDriveSync(
         (localDoc.summaryUpdatedAt ?? 0) >= (remoteDoc.summaryUpdatedAt ?? 0)
           ? localDoc
           : remoteDoc;
+      const driveFileId = pickDriveFileId(localDoc, remoteDoc);
       mergedDocs.push({
         ...winner,
         summary: summarySource.summary,
         summaryUpdatedAt: summarySource.summaryUpdatedAt,
+        ...(driveFileId ? { driveFileId } : {}),
       });
 
       // Ensure remote binary exists
@@ -283,6 +294,7 @@ export async function runGoogleDriveSync(
   // 4. Download missing remote PDFs & covers to local IndexedDB
   let downloadedPdfs = 0;
   const downloadedCovers = new Map<string, Blob>();
+  const downloadedDocIds = new Set<string>();
   for (let i = 0; i < docsToDownload.length; i++) {
     const doc = docsToDownload[i];
     const remotePdf = remotePdfMap.get(`${doc.id}.pdf`);
@@ -295,6 +307,7 @@ export async function runGoogleDriveSync(
     const pdfBlob = await downloadDriveBlob(accessToken, remotePdf.id);
     await db.documentFiles.put({ id: doc.id, blob: pdfBlob });
     downloadedPdfs += 1;
+    downloadedDocIds.add(doc.id);
 
     const remoteCover = remoteCoverMap.get(`${doc.id}.webp`);
     if (remoteCover) {
@@ -376,11 +389,17 @@ export async function runGoogleDriveSync(
         await db.folders.bulkPut(mergedFolders);
       }
 
-      const docsToPut: DocumentRecord[] = sanitizedMergedDocs.map((meta) => ({
-        ...meta,
-        coverBlob:
-          downloadedCovers.get(meta.id) ?? localDocMap.get(meta.id)?.coverBlob,
-      }));
+      const docsToPut: DocumentRecord[] = sanitizedMergedDocs.map((meta) => {
+        // fromDrive es local: lo recalculamos según cómo llegó el documento a este equipo
+        const wasDownloaded = downloadedDocIds.has(meta.id);
+        const keepsFromDrive = localDocMap.get(meta.id)?.fromDrive === true;
+        return {
+          ...meta,
+          coverBlob:
+            downloadedCovers.get(meta.id) ?? localDocMap.get(meta.id)?.coverBlob,
+          ...(wasDownloaded || keepsFromDrive ? { fromDrive: true } : {}),
+        };
+      });
       if (docsToPut.length > 0) {
         await db.documents.bulkPut(docsToPut);
       }

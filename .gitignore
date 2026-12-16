@@ -26,3 +26,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Agentes de Claude Code (solo locales)
+.claude/
+agentes-claude/
+instalar-agentes.bat

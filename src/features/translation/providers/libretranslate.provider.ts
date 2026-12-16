@@ -33,7 +33,7 @@ export const libreTranslateProvider: TranslationProvider = {
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') throw err;
       throw new Error(
-        `No se pudo conectar con LibreTranslate (${endpoint}). Verifica la URL o cambia a MyMemory en Configuración.`,
+        `No se pudo conectar con LibreTranslate (${endpoint}). Verificá la URL o cambiá a MyMemory en Configuración.`,
       );
     }
 

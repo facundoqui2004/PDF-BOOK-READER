@@ -324,7 +324,7 @@ export function TranslationPopover({
                     onClose();
                     onOpenSettings();
                   }}
-                  aria-label="Ajustes de traducción"
+                  aria-label="Configuración de traducción"
                 >
                   <Settings className="size-3" />
                 </Button>

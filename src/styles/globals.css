@@ -1,6 +1,10 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* "sepia" es el nombre de nuestro tema: sin esto Tailwind genera su utilidad
+   homónima y aplica filter: sepia(100%) a toda la página. */
+@source not inline("sepia");
+
 @custom-variant dark (&:is(.dark *));
 @custom-variant sepia (&:is(.sepia *));
 
@@ -15,6 +19,10 @@
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-highlight: var(--brand-highlight);
+  --color-brand-highlight-foreground: var(--brand-highlight-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -39,8 +47,12 @@
   --card-foreground: oklch(0.16 0.01 260);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.16 0.01 260);
-  --primary: oklch(0.24 0.02 260);
-  --primary-foreground: oklch(0.985 0 0);
+  --brand: oklch(0.24 0.02 260);
+  --brand-foreground: oklch(0.985 0 0);
+  --brand-highlight: #fde047;
+  --brand-highlight-foreground: #18181b;
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
   --secondary: oklch(0.955 0.005 260);
   --secondary-foreground: oklch(0.24 0.02 260);
   --muted: oklch(0.955 0.005 260);
@@ -62,8 +74,12 @@
   --card-foreground: oklch(0.95 0.005 260);
   --popover: oklch(0.2 0.01 260);
   --popover-foreground: oklch(0.95 0.005 260);
-  --primary: oklch(0.93 0.008 260);
-  --primary-foreground: oklch(0.16 0.01 260);
+  --brand: oklch(0.93 0.008 260);
+  --brand-foreground: oklch(0.16 0.01 260);
+  --brand-highlight: #fde047;
+  --brand-highlight-foreground: #18181b;
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
   --secondary: oklch(0.24 0.012 260);
   --secondary-foreground: oklch(0.93 0.008 260);
   --muted: oklch(0.23 0.01 260);
@@ -85,8 +101,12 @@
   --card-foreground: #362819;
   --popover: #fbf5e6;
   --popover-foreground: #362819;
-  --primary: #7c4d24;
-  --primary-foreground: #fdf8ee;
+  --brand: #7c4d24;
+  --brand-foreground: #fdf8ee;
+  --brand-highlight: #fde047;
+  --brand-highlight-foreground: #18181b;
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-foreground);
   --secondary: #eadec2;
   --secondary-foreground: #3e2e1d;
   --muted: #ece1c6;

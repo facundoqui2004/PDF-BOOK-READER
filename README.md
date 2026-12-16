@@ -1,8 +1,12 @@
-# Folio — PDF Book Reader
+# Folio
 
-Aplicación Web Progresiva (**PWA**) para lectura, gestión y estudio de libros y documentos PDF **100% desde el navegador (sin backend)**, con almacenamiento local en IndexedDB, renderizado virtualizado para libros extensos (+500 páginas), subrayado y notas estilo Adobe Acrobat, traducción contextual y sincronización opcional con un contenedor dedicado en tu cuenta de Google Drive.
+**Leé, subrayá y estudiá tus PDF desde tu Google Drive**
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Ffacundoqui2004%2FPDF-BOOK-READER&env=VITE_GOOGLE_CLIENT_ID&envDescription=Google%20OAuth%202.0%20Web%20Client%20ID%20(opcional%20para%20sincronizar%20con%20Google%20Drive))
+- Leé PDF largos sin demoras, con vista continua, guía línea por línea y lectura en voz alta.
+- Subrayá con etiquetas por color, agregá notas, traducí y exportá tus apuntes a Markdown.
+- Todo queda en tu navegador (PWA sin backend, funciona offline) y, si querés, se sincroniza con tu Google Drive.
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Ffacundoqui2004%2FPDF-BOOK-READER&env=VITE_GOOGLE_CLIENT_ID,VITE_GOOGLE_API_KEY,VITE_GOOGLE_APP_ID&envDescription=Variables%20opcionales%20para%20sincronizar%20con%20Google%20Drive%3A%20Client%20ID%2C%20API%20key%20de%20Picker%20y%20n%C3%BAmero%20de%20proyecto.%20Sin%20ellas%20Folio%20funciona%20100%25%20local)
 
 ---
 
@@ -10,7 +14,7 @@ Aplicación Web Progresiva (**PWA**) para lectura, gestión y estudio de libros 
 
 > Recorrido por **carpetas opcionales**, **vista de una página**, **guía visual línea por línea** y **dictado de voz sincronizado** con selector inteligente de voces (ES / EN).
 
-![Demo de Folio PDF Reader](./docs/demo.gif)
+![Demo de Folio](./docs/demo.gif)
 
 🎬 *También disponible en video HD (1280×760): [`docs/demo.webm`](./docs/demo.webm)*
 
@@ -51,8 +55,9 @@ Aplicación Web Progresiva (**PWA**) para lectura, gestión y estudio de libros 
   - **DeepL API** (soporte para API Key Free/Pro y proxy CORS opcional en Configuración).
 - Opción **"Guardar nota"** para adjuntar la traducción directamente como comentario del fragmento.
 
-### 5. Sincronización con contenedor en Google Drive (opcional)
-- Autenticación 100% en navegador mediante **Google Identity Services (OAuth 2.0)** con el permiso restringido `drive.file` (Folio solo accede a su propia carpeta contenedor).
+### 5. Sincronización con Google Drive (opcional)
+- Autenticación 100% en navegador mediante **Google Identity Services (OAuth 2.0)**. Al iniciar sesión se piden solo `openid`, `userinfo.email` y `userinfo.profile`. El permiso `drive.file` se pide recién cuando usás Drive. Son los únicos permisos que usa Folio.
+- Para abrir PDF que ya están en tu Drive se usa **Google Picker**: vos elegís los archivos y Folio solo accede a esos (no lista tu Drive con la API). Al sincronizar, Folio guarda una copia en su propia carpeta y no modifica el original.
 - Respaldo y sincronización bidireccional multidispositivo en `Mi unidad / Folio PDF Reader/`:
   - `folio-sync-state.json` (metadatos, progreso, subrayados, notas y borrados).
   - `pdfs/` (subida resumible para archivos >2 MB, sin re-subir PDFs existentes).
@@ -97,7 +102,7 @@ Aplicación Web Progresiva (**PWA**) para lectura, gestión y estudio de libros 
 | Virtualización | `@tanstack/react-virtual` |
 | Persistencia Local | IndexedDB mediante **Dexie.js** y `dexie-react-hooks` |
 | PWA | `vite-plugin-pwa` (Workbox) |
-| Sincronización Cloud | Google Identity Services (OAuth 2.0) + Google Drive API v3 |
+| Sincronización Cloud | Google Identity Services (OAuth 2.0) + Google Drive API v3 + Google Picker |
 
 ---
 
@@ -109,7 +114,7 @@ src/
 │   └── ThemeProvider.tsx              # Gestión de temas Claro, Sepia y Oscuro
 ├── components/ui/                     # Componentes base de shadcn/ui
 ├── db/
-│   ├── db.ts                          # Esquema Dexie.js (v3) e índices
+│   ├── db.ts                          # Esquema Dexie.js con migraciones e índices
 │   ├── types.ts                       # Tipos de dominio
 │   └── repositories/                  # documents.repo, folders.repo, highlights.repo, settings.repo
 ├── features/
@@ -122,10 +127,12 @@ src/
 │   │   └── ReaderView.tsx
 │   ├── annotations/                   # Geometría normalizada, HighlightOverlay, popovers y sidebar
 │   ├── translation/                   # Servicio modular + proveedores (MyMemory, LibreTranslate, DeepL)
-│   ├── sync/                          # OAuth GIS, cliente Drive API v3 y motor de sync bidireccional
+│   ├── sync/                          # OAuth GIS, cliente Drive API v3, Google Picker (drivePicker.ts) y motor de sync bidireccional
 │   └── settings/                      # SettingsDialog (Lectura, Traducción y Google Drive)
-├── lib/                               # Utilidades (cn, formateadores)
+├── lib/                               # Marca (brand.ts), utilidades (cn, formateadores), borrado de datos locales
 └── styles/globals.css                 # Tailwind v4, tokens de temas y capa .textLayer
+scripts/                               # generate-icons.mjs (npm run icons)
+docs/                                  # DEPLOY, VERIFICACION_GOOGLE, VALIDACION_FINAL y demo
 ```
 
 ### Tablas de IndexedDB (Dexie.js)
@@ -159,7 +166,8 @@ npm install
 
 # 3. (Opcional) Configurar variables de entorno para Google Drive
 cp .env.example .env
-# Edita .env y coloca tu VITE_GOOGLE_CLIENT_ID
+# Editá .env: VITE_GOOGLE_CLIENT_ID, VITE_GOOGLE_API_KEY y VITE_GOOGLE_APP_ID.
+# Sin ellas la app funciona 100% local (sin sincronización).
 
 # 4. Iniciar servidor de desarrollo
 npm run dev
@@ -178,10 +186,22 @@ npm run lint      # Análisis estático con oxlint
 
 ## Deploy en Vercel y configuración de Google Drive
 
-Consulta la guía completa paso a paso en **[DEPLOY_VERCEL_DRIVE.md](./DEPLOY_VERCEL_DRIVE.md)** para:
-1. Habilitar **Google Drive API** y crear tu **OAuth 2.0 Client ID** en Google Cloud Console.
-2. Desplegar en **Vercel** con `vercel.json` y configurar `VITE_GOOGLE_CLIENT_ID`.
-3. Conectar tu cuenta y sincronizar tu biblioteca entre dispositivos.
+Variables de entorno (todas opcionales; sin ellas Folio funciona local):
+
+| Variable | Uso |
+| --- | --- |
+| `VITE_GOOGLE_CLIENT_ID` | ID de cliente OAuth 2.0 (aplicación web) para iniciar sesión |
+| `VITE_GOOGLE_API_KEY` | Clave de API para Google Picker |
+| `VITE_GOOGLE_APP_ID` | Número de proyecto de Google Cloud |
+
+Rutas de la app: `/` (inicio público), `/biblioteca`, `/privacidad` (alias `/privacy`) y `/terminos` (alias `/terms`).
+
+Guías:
+- **[docs/DEPLOY.md](./docs/DEPLOY.md)**: importar en Vercel, variables, Google Cloud, dominio propio, CSP y problemas frecuentes.
+- **[docs/VERIFICACION_GOOGLE.md](./docs/VERIFICACION_GOOGLE.md)**: checklist para la verificación de marca de Google (requiere dominio propio).
+- **[docs/VALIDACION_FINAL.md](./docs/VALIDACION_FINAL.md)**: chequeos antes de publicar.
+
+Para un deploy en Vercel: importá el repo, cargá las tres variables en Production y Preview, y redeployá si las cambiás después.
 
 ---
 

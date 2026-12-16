@@ -14,6 +14,8 @@ export interface CreateDocumentInput {
   coverBlob?: Blob;
   blob: Blob;
   initialProgress?: Partial<ReadingProgress>;
+  driveFileId?: string;
+  fromDrive?: boolean;
 }
 
 function notifyLocalChange() {
@@ -34,6 +36,13 @@ export const documentsRepo = {
     return fileRecord?.blob;
   },
 
+  /** Documento ya importado desde este archivo de Drive, si existe. */
+  async findByDriveFileId(
+    driveFileId: string,
+  ): Promise<DocumentRecord | undefined> {
+    return db.documents.where('driveFileId').equals(driveFileId).first();
+  },
+
   async create(input: CreateDocumentInput): Promise<DocumentRecord> {
     const now = Date.now();
     const id = crypto.randomUUID();
@@ -51,6 +60,8 @@ export const documentsRepo = {
       },
       createdAt: now,
       lastOpenedAt: now,
+      ...(input.driveFileId ? { driveFileId: input.driveFileId } : {}),
+      ...(input.fromDrive ? { fromDrive: true } : {}),
     };
 
     await db.transaction(
@@ -113,6 +124,32 @@ export const documentsRepo = {
       lastOpenedAt: Date.now(),
     });
     notifyLocalChange();
+  },
+
+  /**
+   * Borra de este dispositivo los documentos que llegaron desde Drive, con su PDF
+   * y subrayados. NO crea tombstones y NO dispara 'folio:local-change': si lo
+   * hiciera, la próxima sincronización borraría los PDF del Drive del usuario.
+   * Devuelve la cantidad de documentos borrados.
+   */
+  async removeDriveDocumentsFromDevice(): Promise<number> {
+    return db.transaction(
+      'rw',
+      db.documents,
+      db.documentFiles,
+      db.highlights,
+      async () => {
+        const ids = await db.documents
+          .filter((doc) => doc.fromDrive === true)
+          .primaryKeys();
+        for (const id of ids) {
+          await db.highlights.where('documentId').equals(id).delete();
+          await db.documentFiles.delete(id);
+          await db.documents.delete(id);
+        }
+        return ids.length;
+      },
+    );
   },
 
   async remove(id: string): Promise<void> {

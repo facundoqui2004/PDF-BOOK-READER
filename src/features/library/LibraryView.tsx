@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
-  BookOpen,
+  CloudDownload,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTheme } from '@/app/ThemeProvider';
+import { BrandLogo } from '@/components/BrandLogo';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -51,8 +52,12 @@ import { db } from '@/db/db';
 import { documentsRepo } from '@/db/repositories/documents.repo';
 import { foldersRepo } from '@/db/repositories/folders.repo';
 import type { DocumentRecord, FolderRecord } from '@/db/types';
+import { LegalLinks } from '@/features/public/LegalLinks';
 import type { SettingsTabId } from '@/features/settings/SettingsDialog';
 import { GoogleAccountButton } from '@/features/sync/components/GoogleAccountButton';
+import { useGoogleDriveSync } from '@/features/sync/GoogleDriveSyncProvider';
+import { BRAND } from '@/lib/brand';
+import { cn } from '@/lib/utils';
 import { DocumentCard, FOLIO_DOC_DRAG_MIME } from './components/DocumentCard';
 import { StorageIndicator } from './components/StorageIndicator';
 import { useDocumentImport } from './hooks/useDocumentImport';
@@ -75,12 +80,73 @@ function isFileDragEvent(e: React.DragEvent): boolean {
   return types.includes('Files') && !types.includes(FOLIO_DOC_DRAG_MIME);
 }
 
+interface OpenFromDriveButtonProps {
+  /** Client ID, API key y App ID configurados. */
+  available: boolean;
+  busy: boolean;
+  onOpen: () => void;
+  /** En celular solo ícono (con aria-label); el texto aparece desde sm. */
+  iconOnlyOnMobile?: boolean;
+}
+
+/**
+ * Usa aria-disabled en vez de disabled: un botón disabled no dispara el tooltip
+ * que explica por qué no está disponible.
+ */
+function OpenFromDriveButton({
+  available,
+  busy,
+  onOpen,
+  iconOnlyOnMobile = false,
+}: OpenFromDriveButtonProps) {
+  const blocked = !available || busy;
+  const label = 'Abrir desde Google Drive';
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label={iconOnlyOnMobile ? label : undefined}
+          aria-disabled={blocked || undefined}
+          onClick={() => {
+            if (!blocked) onOpen();
+          }}
+          className={cn(
+            'gap-1.5',
+            iconOnlyOnMobile && 'px-2 sm:px-3',
+            blocked && 'cursor-not-allowed opacity-60',
+          )}
+        >
+          {busy ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <CloudDownload className="size-4" />
+          )}
+          <span className={cn(iconOnlyOnMobile && 'hidden sm:inline')}>
+            {label}
+          </span>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>
+        {available
+          ? 'Elegí PDF de tu Google Drive para abrirlos en Folio.'
+          : 'Abrir desde Google Drive no está configurado en esta instalación. Podés importar PDF desde tu equipo.'}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 export function LibraryView({
   onOpenDocument,
   onOpenSettings,
 }: LibraryViewProps) {
   const { theme, cycleTheme } = useTheme();
   const { importFiles, status: importStatus } = useDocumentImport();
+  const { isPickerConfigured, pickFromDrive } = useGoogleDriveSync();
+  const [isPickingDrive, setIsPickingDrive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -187,6 +253,30 @@ export function LibraryView({
     },
     [importFiles, activeFolderRecord?.id],
   );
+
+  const handleOpenFromDrive = useCallback(async () => {
+    if (!isPickerConfigured || isPickingDrive) return;
+    setIsPickingDrive(true);
+    try {
+      // pickFromDrive no lanza: los errores ya se muestran como toast
+      const picked = await pickFromDrive();
+      if (picked.length === 0) return;
+      await importFiles(picked.map((item) => item.file), {
+        folderId: activeFolderRecord?.id,
+        driveFileIds: new Map(
+          picked.map((item): [File, string] => [item.file, item.driveFileId]),
+        ),
+      });
+    } finally {
+      setIsPickingDrive(false);
+    }
+  }, [
+    isPickerConfigured,
+    isPickingDrive,
+    pickFromDrive,
+    importFiles,
+    activeFolderRecord?.id,
+  ]);
 
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     if (!isFileDragEvent(e)) return;
@@ -358,22 +448,19 @@ export function LibraryView({
 
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
           <div className="flex items-center gap-2.5">
-            <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
-              <BookOpen className="size-5" />
-            </div>
             <div>
-              <h1 className="text-base font-semibold leading-none tracking-tight">
-                Folio
+              <h1>
+                <BrandLogo size="sm" />
               </h1>
-              <p className="mt-0.5 text-xs text-muted-foreground">
+              <p className="mt-1 hidden text-xs leading-none sm:block text-muted-foreground">
                 Biblioteca PDF local
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2">
             <StorageIndicator refreshTrigger={documents?.length ?? 0} />
 
             <GoogleAccountButton />
@@ -408,18 +495,26 @@ export function LibraryView({
               </Tooltip>
             )}
 
+            <OpenFromDriveButton
+              iconOnlyOnMobile
+              available={isPickerConfigured}
+              busy={isPickingDrive}
+              onOpen={() => void handleOpenFromDrive()}
+            />
+
             <Button
               size="sm"
               onClick={() => fileInputRef.current?.click()}
               disabled={importStatus.isImporting}
-              className="gap-1.5"
+              aria-label="Importar PDF"
+              className="gap-1.5 px-2 sm:px-3"
             >
               {importStatus.isImporting ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (
                 <Upload className="size-4" />
               )}
-              <span>Importar PDF</span>
+              <span className="hidden sm:inline">Importar PDF</span>
             </Button>
           </div>
         </div>
@@ -640,32 +735,43 @@ export function LibraryView({
             Cargando biblioteca...
           </div>
         ) : documents.length === 0 ? (
+          // Toda la zona abre el selector de archivos; los botones frenan la propagación
           <div
             onClick={() => fileInputRef.current?.click()}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                fileInputRef.current?.click();
-              }
-            }}
             className="flex flex-1 flex-col items-center justify-center rounded-2xl border-2 border-dashed border-border bg-card/50 p-12 text-center transition-colors hover:border-primary/50 hover:bg-card cursor-pointer"
           >
             <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-secondary text-secondary-foreground">
               <Upload className="size-7" />
             </div>
             <h2 className="text-lg font-semibold">
-              Tu biblioteca está vacía
+              Tu biblioteca de {BRAND.name} está vacía
             </h2>
             <p className="mt-1.5 max-w-md text-sm text-muted-foreground">
-              Arrastra y suelta uno o varios archivos PDF aquí, o haz clic para
-              seleccionarlos desde tu equipo. Todo se guarda 100% en tu navegador.
+              Arrastrá y soltá uno o varios archivos PDF acá, o elegilos desde tu
+              equipo. Se guardan en este navegador y, si querés, también en tu
+              Google Drive.
             </p>
-            <Button className="mt-6 gap-2" type="button">
-              <Upload className="size-4" />
-              Seleccionar archivos PDF
-            </Button>
+            <div
+              className="mt-6 flex flex-wrap items-center justify-center gap-2"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Button
+                className="gap-2"
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload className="size-4" />
+                Seleccionar archivos PDF
+              </Button>
+              <OpenFromDriveButton
+                available={isPickerConfigured}
+                busy={isPickingDrive}
+                onOpen={() => void handleOpenFromDrive()}
+              />
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              {BRAND.name} solo ve los archivos que elijas.
+            </p>
           </div>
         ) : filteredDocuments.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed bg-card/40 px-6 py-16 text-center text-muted-foreground">
@@ -690,7 +796,7 @@ export function LibraryView({
                   La carpeta "{activeFolderRecord.name}" está vacía
                 </p>
                 <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-                  Puedes importar PDFs directamente aquí, o mover documentos
+                  Podés importar PDFs directamente acá, o mover documentos
                   desde su menú (⋮) o arrastrándolos a esta carpeta.
                 </p>
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -700,7 +806,7 @@ export function LibraryView({
                     className="gap-1.5"
                   >
                     <Upload className="size-3.5" />
-                    Importar PDF aquí
+                    Importar PDF acá
                   </Button>
                   <Button
                     size="sm"
@@ -763,6 +869,10 @@ export function LibraryView({
         )}
       </main>
 
+      <footer className="mx-auto w-full max-w-7xl px-4 pb-6 sm:px-6">
+        <LegalLinks className="justify-center sm:justify-start" />
+      </footer>
+
       {/* Fullscreen drag overlay */}
       {isDragging && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-xs">
@@ -770,11 +880,11 @@ export function LibraryView({
             <Upload className="mb-3 size-10 text-primary" />
             <p className="text-lg font-semibold">
               {activeFolderRecord
-                ? `Suelta tus PDFs para agregarlos a "${activeFolderRecord.name}"`
-                : 'Suelta tus PDFs para importarlos'}
+                ? `Soltá tus PDFs para agregarlos a "${activeFolderRecord.name}"`
+                : 'Soltá tus PDFs para importarlos'}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Se guardarán localmente en IndexedDB para lectura offline
+              Se guardan en este navegador para leer sin conexión
             </p>
           </div>
         </div>
@@ -800,10 +910,10 @@ export function LibraryView({
               </DialogTitle>
               <DialogDescription>
                 {folderDialog?.type === 'rename'
-                  ? 'Cambia el nombre de la carpeta.'
+                  ? 'Cambiá el nombre de la carpeta.'
                   : folderDialog?.assignDoc
-                    ? `Crea una carpeta para guardar "${folderDialog.assignDoc.title}".`
-                    : 'Crea una carpeta para agrupar tus PDFs por tema, materia o proyecto.'}
+                    ? `Creá una carpeta para guardar "${folderDialog.assignDoc.title}".`
+                    : 'Creá una carpeta para agrupar tus PDFs por tema, materia o proyecto.'}
               </DialogDescription>
             </DialogHeader>
             <div className="py-4">
@@ -844,7 +954,7 @@ export function LibraryView({
           <DialogHeader>
             <DialogTitle>Eliminar carpeta</DialogTitle>
             <DialogDescription>
-              ¿Seguro que deseas eliminar la carpeta{' '}
+              ¿Seguro que querés eliminar la carpeta{' '}
               <strong>"{folderToDelete?.name}"</strong>? Los PDFs dentro de ella
               no se borrarán; quedarán disponibles en{' '}
               <strong>Sin carpeta</strong>.
@@ -870,7 +980,7 @@ export function LibraryView({
           <DialogHeader>
             <DialogTitle>Eliminar documento</DialogTitle>
             <DialogDescription>
-              ¿Seguro que deseas eliminar{' '}
+              ¿Seguro que querés eliminar{' '}
               <strong>"{docToDelete?.title}"</strong>? También se eliminarán
               su progreso de lectura y todas sus anotaciones para liberar espacio
               en tu navegador.
@@ -897,7 +1007,7 @@ export function LibraryView({
             <DialogHeader>
               <DialogTitle>Renombrar documento</DialogTitle>
               <DialogDescription>
-                Cambia el título visible en tu biblioteca.
+                Cambiá el título visible en tu biblioteca.
               </DialogDescription>
             </DialogHeader>
             <div className="py-4">

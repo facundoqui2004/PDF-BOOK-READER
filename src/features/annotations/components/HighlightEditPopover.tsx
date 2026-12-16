@@ -217,7 +217,7 @@ export function HighlightEditPopover({
               onClose();
             }
           }}
-          placeholder="Agrega o edita tu nota sobre este fragmento..."
+          placeholder="Agregá o editá tu nota sobre este fragmento..."
           rows={3}
           className="resize-none text-xs"
         />

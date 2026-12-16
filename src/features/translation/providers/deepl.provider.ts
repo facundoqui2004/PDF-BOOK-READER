@@ -23,7 +23,7 @@ export const deeplProvider: TranslationProvider = {
     const apiKey = settings.deeplApiKey.trim();
     if (!apiKey) {
       throw new Error(
-        'Falta tu API Key de DeepL. Configúrala en Ajustes > Traducción o usa MyMemory.',
+        'Falta tu API Key de DeepL. Configurala en Configuración > Traducción o usá MyMemory.',
       );
     }
 
@@ -60,7 +60,7 @@ export const deeplProvider: TranslationProvider = {
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') throw err;
       throw new Error(
-        'DeepL bloqueó la petición directa desde el navegador (CORS) o no hay conexión. Configura un proxy CORS en Ajustes o cambia a MyMemory.',
+        'DeepL bloqueó la petición directa desde el navegador (CORS) o no hay conexión. Agregá un proxy CORS en Configuración o cambiá a MyMemory.',
       );
     }
 

@@ -42,6 +42,10 @@ export class ReaderDatabase extends Dexie {
       settings: 'id',
       syncTombstones: 'id, entityType, deletedAt',
     });
+
+    this.version(4).stores({
+      documents: 'id, title, folderId, lastOpenedAt, createdAt, driveFileId',
+    });
   }
 }
 

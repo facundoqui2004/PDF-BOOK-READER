@@ -97,17 +97,17 @@ export function buildSummaryPrompt(
     return `[p. ${h.pageNumber}] [${name}] ${h.selectedText}${note}`;
   });
 
-  return `Escribe un resumen de estudio a partir de lo que subrayé en el PDF "${title}".
+  return `Escribí un resumen de estudio a partir de lo que subrayé en el PDF "${title}".
 
 Cada subrayado tiene una etiqueta que indica su papel:
 ${legend.join('\n')}
 
 Reglas:
-- Básate solo en los subrayados y en mis notas. Si algo queda incompleto o ambiguo, dilo en lugar de inventarlo.
+- Basate solo en los subrayados y en mis notas. Si algo queda incompleto o ambiguo, dilo en lugar de inventarlo.
 - Organiza el resumen con los encabezados subrayados, en el orden del documento.
 - Indica la página de cada idea, por ejemplo (p. 3).
 - ${LENGTH_HINTS[length]}
-- Escribe en el idioma de los subrayados. Responde solo con el resumen, en Markdown.
+- Escribí en el idioma de los subrayados. Responde solo con el resumen, en Markdown.
 
 <subrayados>
 ${items.join('\n')}

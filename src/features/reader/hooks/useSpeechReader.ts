@@ -366,7 +366,7 @@ export function useSpeechReader({
       }
       setIsPlaying(false);
       toast.error(
-        'No se pudo reproducir la voz. Intenta seleccionar otra voz o reanudar.',
+        'No se pudo reproducir la voz. Probá con otra voz o reanudá la lectura.',
       );
     };
 

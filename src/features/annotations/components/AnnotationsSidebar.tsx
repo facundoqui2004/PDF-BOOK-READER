@@ -254,8 +254,8 @@ export function AnnotationsSidebar({
                   Sin subrayados todavía
                 </p>
                 <p className="mt-1 text-xs leading-relaxed">
-                  Selecciona cualquier texto en el PDF y elige una etiqueta para
-                  subrayarlo o añadir notas vinculadas.
+                  Seleccioná cualquier texto en el PDF y elegí una etiqueta para
+                  subrayarlo o agregar notas vinculadas.
                 </p>
               </div>
             ) : filtered.length === 0 ? (
@@ -369,7 +369,7 @@ export function AnnotationsSidebar({
                             }}
                             rows={3}
                             autoFocus
-                            placeholder="Escribe tu comentario..."
+                            placeholder="Escribí tu comentario..."
                             className="resize-none text-xs"
                           />
                           <div className="flex items-center justify-between">

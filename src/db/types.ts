@@ -1,3 +1,5 @@
+import { BRAND } from '@/lib/brand';
+
 export type ThemeMode = 'light' | 'dark' | 'sepia';
 export type FitMode = 'custom' | 'page-width' | 'page-fit';
 export type ViewMode = 'continuous' | 'single-page';
@@ -47,6 +49,14 @@ export interface DocumentRecord {
   /** Study summary in Markdown, written or pasted by the user. */
   summary?: string;
   summaryUpdatedAt?: number;
+  /** Id del archivo en el Drive del usuario (si se abrió con Google Picker). Se sincroniza. */
+  driveFileId?: string;
+  /**
+   * SOLO LOCAL, nunca se sube a Drive. true si el archivo llegó a este
+   * dispositivo desde Drive (Picker o descarga de sincronización). Al desconectar
+   * se borran estos documentos del dispositivo; los importados desde el equipo no.
+   */
+  fromDrive?: boolean;
   createdAt: number;
   lastOpenedAt: number;
 }
@@ -103,6 +113,8 @@ export interface CloudSyncSettings {
   connectedPicture?: string;
   rootFolderId?: string;
   lastSyncedAt?: number;
+  /** true cuando el usuario concedió drive.file (permiso de Drive habilitado). */
+  driveEnabled?: boolean;
 }
 
 export interface AppSettingsRecord {
@@ -151,7 +163,7 @@ export const DEFAULT_SETTINGS: AppSettingsRecord = {
     deeplCorsProxyUrl: '',
   },
   cloudSync: {
-    folderName: 'Folio PDF Reader',
+    folderName: BRAND.driveFolderName,
     autoSync: true,
   },
 };

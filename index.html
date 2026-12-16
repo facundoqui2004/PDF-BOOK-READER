@@ -4,11 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#18181b" />
-    <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg" />
-    <title>Folio — Lector y Estudio de PDF</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Los %BRAND_*% salen de src/lib/brand.ts (ver vite.config.ts) -->
+    <title>%BRAND_NAME% — Lector de PDF para estudiar</title>
+    <meta name="description" content="%BRAND_DESCRIPTION%" />
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main style="font-family: system-ui, sans-serif; max-width: 36rem; margin: 3rem auto; padding: 0 1.25rem; line-height: 1.5">
+        <h1>%BRAND_NAME%</h1>
+        <p>%BRAND_DESCRIPTION%</p>
+        <p>%BRAND_TAGLINE%</p>
+        <p>Para usar %BRAND_NAME% necesitás activar JavaScript en tu navegador.</p>
+        <p>
+          <a href="/privacidad">Política de Privacidad</a> ·
+          <a href="/terminos">Términos de uso</a>
+        </p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

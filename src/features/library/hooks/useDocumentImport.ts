@@ -22,7 +22,11 @@ export function useDocumentImport() {
   const importFiles = useCallback(
     async (
       fileList: FileList | File[],
-      options?: { folderId?: string },
+      options?: {
+        folderId?: string;
+        /** Archivos que llegaron desde Google Drive (Picker): guarda driveFileId y fromDrive. */
+        driveFileIds?: Map<File, string>;
+      },
     ): Promise<DocumentRecord[]> => {
       const files = Array.from(fileList).filter(
         (f) =>
@@ -56,6 +60,7 @@ export function useDocumentImport() {
 
         try {
           const meta = await extractPdfMetadataAndCover(file);
+          const driveFileId = options?.driveFileIds?.get(file);
           const doc = await documentsRepo.create({
             title: meta.title,
             fileName: file.name,
@@ -64,6 +69,7 @@ export function useDocumentImport() {
             folderId: options?.folderId,
             coverBlob: meta.coverBlob,
             blob: file,
+            ...(driveFileId ? { driveFileId, fromDrive: true } : {}),
             initialProgress: {
               zoom: settings.defaultZoom,
               fitMode:

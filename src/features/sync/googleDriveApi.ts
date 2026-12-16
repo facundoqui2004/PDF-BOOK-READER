@@ -1,3 +1,6 @@
+import { BRAND } from '@/lib/brand';
+import { GoogleAuthError } from './googleAuth';
+
 const DRIVE_API_BASE = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD_BASE = 'https://www.googleapis.com/upload/drive/v3';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
@@ -21,6 +24,15 @@ function escapeDriveQuery(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 }
 
+/** fetch que convierte cualquier fallo de red en GoogleAuthError 'offline'. */
+async function networkFetch(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new GoogleAuthError('offline');
+  }
+}
+
 async function driveFetch(
   url: string,
   token: string,
@@ -28,14 +40,27 @@ async function driveFetch(
 ): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set('Authorization', `Bearer ${token}`);
-  const response = await fetch(url, { ...init, headers });
+  const response = await networkFetch(url, { ...init, headers });
 
   if (response.status === 401) {
-    throw new Error(
-      'La sesión de Google Drive expiró. Vuelve a iniciar sesión para continuar.',
-    );
+    throw new GoogleAuthError('expired');
   }
   return response;
+}
+
+export async function getDriveFileMeta(
+  token: string,
+  fileId: string,
+): Promise<DriveFileMeta> {
+  const url = new URL(`${DRIVE_API_BASE}/files/${encodeURIComponent(fileId)}`);
+  url.searchParams.set('fields', 'id,name,mimeType,size');
+  const res = await driveFetch(url.toString(), token);
+  if (!res.ok) {
+    throw new Error(
+      `No se pudo leer el archivo desde Google Drive (HTTP ${res.status}).`,
+    );
+  }
+  return (await res.json()) as DriveFileMeta;
 }
 
 export interface GoogleUserProfile {
@@ -69,7 +94,7 @@ export async function findOrCreateFolder(
   name: string,
   parentId?: string,
 ): Promise<string> {
-  const safeName = escapeDriveQuery(name.trim() || 'Folio PDF Reader');
+  const safeName = escapeDriveQuery(name.trim() || BRAND.driveFolderName);
   const parentClause = parentId
     ? ` and '${escapeDriveQuery(parentId)}' in parents`
     : ` and 'root' in parents`;
@@ -94,7 +119,7 @@ export async function findOrCreateFolder(
 
   // Create container folder
   const body: Record<string, unknown> = {
-    name: name.trim() || 'Folio PDF Reader',
+    name: name.trim() || BRAND.driveFolderName,
     mimeType: FOLDER_MIME,
   };
   if (parentId) {
@@ -269,7 +294,7 @@ export async function uploadDriveFile(
       throw new Error('Google Drive no devolvió la URL de subida resumible.');
     }
 
-    const putRes = await fetch(uploadUrl, {
+    const putRes = await networkFetch(uploadUrl, {
       method: 'PUT',
       headers: {
         'Content-Type': options.mimeType,

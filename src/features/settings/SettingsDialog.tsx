@@ -43,13 +43,18 @@ import {
   type TranslationProviderId,
   type ViewMode,
 } from '@/db/types';
-import { GoogleLogo } from '@/features/sync/components/GoogleAccountButton';
+import { LegalLinks } from '@/features/public/LegalLinks';
+import {
+  GoogleLogo,
+  GoogleSignInButton,
+} from '@/features/sync/components/GoogleAccountButton';
 import { useGoogleDriveSync } from '@/features/sync/GoogleDriveSyncProvider';
 import {
   SOURCE_LANGUAGE_OPTIONS,
   SUPPORTED_LANGUAGES,
 } from '@/features/translation/types';
 import { formatLastOpened } from '@/lib/format';
+import { DataPrivacySection } from './components/DataPrivacySection';
 
 export type SettingsTabId = 'reading' | 'translation' | 'sync';
 
@@ -115,15 +120,21 @@ export function SettingsDialog({
   const driveFolderUrl = driveSync.cloudSync.rootFolderId
     ? `https://drive.google.com/drive/folders/${driveSync.cloudSync.rootFolderId}`
     : null;
+  const isSyncing = driveSync.status === 'syncing';
+  // Sesión iniciada pero Drive nunca se habilitó (solo identidad)
+  const driveNeverEnabled =
+    !driveSync.hasDriveAccess &&
+    !driveSync.cloudSync.driveEnabled &&
+    !driveSync.cloudSync.lastSyncedAt;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <form onSubmit={handleSave}>
           <DialogHeader>
             <DialogTitle>Configuración</DialogTitle>
             <DialogDescription>
-              Personaliza tu experiencia de lectura, traducción contextual y
+              Personalizá tu experiencia de lectura, traducción contextual y
               cuenta de Google.
             </DialogDescription>
           </DialogHeader>
@@ -458,41 +469,44 @@ export function SettingsDialog({
 
             {/* Google Account & Drive Sync Tab */}
             <TabsContent value="sync" className="mt-4 space-y-4">
+              {driveSync.isConfigured && (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Folio solo accede a los PDF que elijas y a una carpeta propia en
+                  tu Drive. No ve el resto de tu cuenta.
+                </p>
+              )}
+
               {!driveSync.isSignedIn ? (
                 <div className="flex flex-col items-center rounded-xl border bg-muted/30 px-6 py-7 text-center">
                   <div className="mb-3 flex size-11 items-center justify-center rounded-full border bg-background shadow-xs">
                     <GoogleLogo className="size-5" />
                   </div>
                   <h3 className="text-sm font-semibold">
-                    {driveSync.cloudSync.connectedEmail
-                      ? 'Reconectar tu cuenta de Google'
-                      : 'Respalda tu biblioteca en Google Drive'}
+                    {!driveSync.isConfigured
+                      ? 'Inicio de sesión con Google no configurado'
+                      : driveSync.cloudSync.connectedEmail
+                        ? 'Reconectá tu cuenta de Google'
+                        : 'Conectá tu cuenta de Google'}
                   </h3>
                   <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
-                    {driveSync.cloudSync.connectedEmail
-                      ? `Tu cuenta (${driveSync.cloudSync.connectedEmail}) está recordada, pero el permiso temporal expiró. Reconecta en un clic para seguir sincronizando.`
-                      : 'Inicia sesión con tu cuenta de Google para guardar automáticamente tus PDFs, progreso de lectura, subrayados y notas en una carpeta privada de tu Drive.'}
+                    {!driveSync.isConfigured
+                      ? 'Esta instalación no tiene configurado el inicio de sesión con Google. Folio funciona igual, con todo guardado en este navegador.'
+                      : driveSync.cloudSync.connectedEmail
+                        ? `Tu cuenta (${driveSync.cloudSync.connectedEmail}) está recordada, pero la sesión venció. Iniciá sesión de nuevo para seguir usando Drive.`
+                        : 'Iniciá sesión para usar Google Drive. Es opcional: sin cuenta, tu biblioteca queda en este navegador. Pedimos solo tu nombre, correo y foto; el acceso a Drive se pide después.'}
                   </p>
 
                   <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="gap-2 px-4 font-medium shadow-xs"
-                      disabled={driveSync.status === 'syncing'}
-                      onClick={() => void driveSync.signInWithGoogle()}
-                    >
-                      {driveSync.status === 'syncing' ? (
-                        <RefreshCw className="size-4 animate-spin text-primary" />
-                      ) : (
-                        <GoogleLogo className="size-4" />
-                      )}
-                      {driveSync.status === 'syncing'
-                        ? 'Conectando...'
-                        : driveSync.cloudSync.connectedEmail
+                    <GoogleSignInButton
+                      busy={isSyncing}
+                      unavailable={!driveSync.isConfigured}
+                      label={
+                        driveSync.cloudSync.connectedEmail
                           ? 'Reconectar con Google'
-                          : 'Iniciar sesión con Google'}
-                    </Button>
+                          : 'Iniciar sesión con Google'
+                      }
+                      onClick={() => void driveSync.signInWithGoogle()}
+                    />
 
                     {driveSync.cloudSync.connectedEmail && (
                       <Button
@@ -500,7 +514,7 @@ export function SettingsDialog({
                         variant="ghost"
                         size="sm"
                         className="text-xs text-muted-foreground"
-                        disabled={driveSync.status === 'syncing'}
+                        disabled={isSyncing}
                         onClick={() => void driveSync.signOut()}
                       >
                         Usar otra cuenta
@@ -549,10 +563,19 @@ export function SettingsDialog({
                         </div>
                       </div>
 
-                      <Badge variant="secondary" className="gap-1 shrink-0">
-                        <CloudCheck className="size-3 text-emerald-600 dark:text-emerald-400" />
-                        Conectado
-                      </Badge>
+                      {driveNeverEnabled ? (
+                        <Badge
+                          variant="secondary"
+                          className="h-auto max-w-[45%] shrink-0 whitespace-normal text-center"
+                        >
+                          Sesión iniciada. Drive sin conectar
+                        </Badge>
+                      ) : (
+                        <Badge variant="secondary" className="gap-1 shrink-0">
+                          <CloudCheck className="size-3 text-emerald-700 dark:text-emerald-400" />
+                          Conectado
+                        </Badge>
+                      )}
                     </div>
 
                     {driveSync.progressMessage && (
@@ -571,7 +594,9 @@ export function SettingsDialog({
                       <span>
                         {driveSync.cloudSync.lastSyncedAt
                           ? `Última sincronización: ${formatLastOpened(driveSync.cloudSync.lastSyncedAt)}`
-                          : 'Listo para sincronizar'}
+                          : driveNeverEnabled
+                            ? 'Activá Drive para guardar tu biblioteca en tu cuenta.'
+                            : 'Listo para sincronizar'}
                       </span>
 
                       {driveFolderUrl && (
@@ -592,7 +617,7 @@ export function SettingsDialog({
                         type="button"
                         size="sm"
                         className="h-8 gap-1.5 text-xs"
-                        disabled={driveSync.status === 'syncing'}
+                        disabled={isSyncing}
                         onClick={() =>
                           void driveSync.syncNow({
                             interactive: true,
@@ -601,11 +626,11 @@ export function SettingsDialog({
                         }
                       >
                         <RefreshCw
-                          className={`size-3.5 ${
-                            driveSync.status === 'syncing' ? 'animate-spin' : ''
-                          }`}
+                          className={`size-3.5 ${isSyncing ? 'animate-spin' : ''}`}
                         />
-                        Sincronizar ahora
+                        {driveNeverEnabled
+                          ? 'Activar sincronización con Drive'
+                          : 'Sincronizar ahora'}
                       </Button>
 
                       <Button
@@ -613,6 +638,7 @@ export function SettingsDialog({
                         variant="ghost"
                         size="sm"
                         className="h-8 gap-1.5 text-xs text-destructive hover:text-destructive"
+                        disabled={isSyncing}
                         onClick={() => void driveSync.signOut()}
                       >
                         <LogOut className="size-3.5" />
@@ -621,6 +647,7 @@ export function SettingsDialog({
                     </div>
                   </div>
 
+                  {!driveNeverEnabled && (
                   <label className="flex items-center justify-between rounded-lg border px-3.5 py-2.5 text-xs cursor-pointer">
                     <div>
                       <p className="font-medium">Sincronización automática</p>
@@ -643,8 +670,11 @@ export function SettingsDialog({
                       className="size-4 accent-primary"
                     />
                   </label>
+                  )}
                 </div>
               )}
+
+              <DataPrivacySection />
             </TabsContent>
           </Tabs>
 
@@ -660,6 +690,14 @@ export function SettingsDialog({
               Guardar cambios
             </Button>
           </DialogFooter>
+
+          {/* Los links navegan sin recargar: cerramos el diálogo antes */}
+          <div
+            className="mt-5 border-t pt-4"
+            onClickCapture={() => onOpenChange(false)}
+          >
+            <LegalLinks />
+          </div>
         </form>
       </DialogContent>
     </Dialog>

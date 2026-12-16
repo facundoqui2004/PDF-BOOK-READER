@@ -71,7 +71,7 @@ export const myMemoryProvider: TranslationProvider = {
       const res = await fetch(url.toString(), { signal });
       if (!res.ok) {
         throw new Error(
-          `MyMemory respondió con error HTTP ${res.status}. Intenta de nuevo en unos momentos.`,
+          `MyMemory respondió con error HTTP ${res.status}. Probá de nuevo en unos momentos.`,
         );
       }
 
@@ -79,7 +79,7 @@ export const myMemoryProvider: TranslationProvider = {
       if (data.responseStatus !== 200 || !data.responseData?.translatedText) {
         throw new Error(
           data.responseDetails ||
-            'MyMemory no pudo traducir este texto. Verifica los idiomas seleccionados.',
+            'MyMemory no pudo traducir este texto. Verificá los idiomas seleccionados.',
         );
       }
 

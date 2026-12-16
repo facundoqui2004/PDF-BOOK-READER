@@ -1,13 +1,14 @@
 {
-  "name": "pdf-book-reader",
+  "name": "folio",
   "private": true,
   "version": "1.0.0",
-  "description": "PWA local para lectura, anotaciones, traducción contextual y sincronización con Google Drive de archivos PDF.",
+  "description": "Lector de PDF para estudiar: subrayados, notas, traducción y sincronización opcional con Google Drive. PWA sin backend.",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "icons": "node scripts/generate-icons.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -35,6 +36,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.94.0",
+    "sharp": "^0.35.6",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
   }

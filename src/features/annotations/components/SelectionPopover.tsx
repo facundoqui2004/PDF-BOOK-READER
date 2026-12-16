@@ -218,7 +218,7 @@ export function SelectionPopover({
                 onClose();
               }
             }}
-            placeholder="Escribe una nota o comentario..."
+            placeholder="Escribí una nota o comentario..."
             rows={3}
             autoFocus
             className="resize-none text-xs"

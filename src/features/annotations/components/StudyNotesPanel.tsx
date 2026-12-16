@@ -80,7 +80,7 @@ export function StudyNotesPanel({
       length,
     );
     if (await copyText(prompt)) {
-      toast.success('Copiado. Pégalo en tu chat de Claude.', {
+      toast.success('Copiado. Pegalo en tu chat de Claude.', {
         action: {
           label: 'Abrir Claude',
           onClick: () =>
@@ -103,7 +103,7 @@ export function StudyNotesPanel({
         <h3 className="text-xs font-semibold">Subrayados en Markdown</h3>
         {isEmpty ? (
           <p className="text-xs text-muted-foreground">
-            Subraya texto o captura una zona del PDF y aquí aparecerá en
+            Subrayá texto o capturá una zona del PDF y acá va a aparecer en
             Markdown.
           </p>
         ) : (
@@ -177,7 +177,7 @@ export function StudyNotesPanel({
           value={summary}
           onChange={(e) => handleSummaryChange(e.target.value)}
           aria-label="Resumen"
-          placeholder="Pega aquí la respuesta de Claude. Se guarda junto al PDF."
+          placeholder="Pegá acá la respuesta de Claude. Se guarda junto al PDF."
           rows={10}
           className="resize-y font-mono text-xs"
         />

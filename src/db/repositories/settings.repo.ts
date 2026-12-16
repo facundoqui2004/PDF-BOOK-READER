@@ -16,6 +16,16 @@ export function getGoogleClientId(): string {
   ).trim();
 }
 
+/** API key de navegador para Google Picker (restringida por referrer y a Picker API). */
+export function getGoogleApiKey(): string {
+  return (import.meta.env.VITE_GOOGLE_API_KEY || '').trim();
+}
+
+/** Número del proyecto de Google Cloud (App ID del Picker). */
+export function getGoogleAppId(): string {
+  return (import.meta.env.VITE_GOOGLE_APP_ID || '').trim();
+}
+
 export const settingsRepo = {
   async get(): Promise<AppSettingsRecord> {
     const stored = await db.settings.get(SETTINGS_ID);
