@@ -14,12 +14,12 @@ Configurar en **Project Settings > Environment Variables**, en **Production** y 
 
 | Variable | Qué es |
 | --- | --- |
-| `VITE_GOOGLE_CLIENT_ID` | ID de cliente OAuth 2.0 (tipo "Aplicación web") |
-| `VITE_GOOGLE_API_KEY` | Clave de API para Google Picker |
-| `VITE_GOOGLE_APP_ID` | Número de proyecto de Google Cloud (no el ID del proyecto) |
+| `VGOOGLE_CLIENT_ID` | ID de cliente OAuth 2.0 (tipo "Aplicación web") |
+| `VGOOGLE_API_KEY` | Clave de API para Google Picker |
+| `VGOOGLE_APP_ID` | Opcional. Número de proyecto de Google Cloud (no el ID del proyecto). Si falta, se toma del comienzo del Client ID |
 
 Importante:
-- Las variables que empiezan con `VITE_` se **incrustan en el build**. Si las cambiás o las agregás, hay que **redeployar** (Deployments > ⋮ > Redeploy). Sin redeploy no hacen efecto.
+- Las variables que empiezan con `VGOOGLE_` se **incrustan en el build**. Si las cambiás o las agregás, hay que **redeployar** (Deployments > ⋮ > Redeploy). Sin redeploy no hacen efecto.
 - No pongas valores reales en el repo. `.env.example` solo tiene nombres vacíos.
 - Si falta alguna, la app sigue funcionando sin Drive.
 
@@ -30,12 +30,12 @@ Importante:
 3. **Google Auth Platform** (antes "Pantalla de consentimiento de OAuth"): completá Branding, Audiencia y Acceso a datos. El detalle está en [VERIFICACION_GOOGLE.md](./VERIFICACION_GOOGLE.md).
 4. **Credenciales > Crear credenciales > ID de cliente de OAuth**, tipo **Aplicación web**.
    - **Orígenes de JavaScript autorizados**: `https://TU-DOMINIO` y `http://localhost:5173` (para desarrollo).
-   - Copiá el Client ID en `VITE_GOOGLE_CLIENT_ID`.
+   - Copiá el Client ID en `VGOOGLE_CLIENT_ID`.
 5. **Credenciales > Crear credenciales > Clave de API**:
    - Restricción de aplicación: **Referrers HTTP** con `https://TU-DOMINIO/*` (y `http://localhost:5173/*` si desarrollás).
    - Restricción de API: **solo "Google Picker API"**.
-   - Copiala en `VITE_GOOGLE_API_KEY`.
-6. **Panel (Dashboard) > Información del proyecto > Número de proyecto**: copiá el número en `VITE_GOOGLE_APP_ID`.
+   - Copiala en `VGOOGLE_API_KEY`.
+6. Opcional: **Panel (Dashboard) > Información del proyecto > Número de proyecto**: copiá el número en `VGOOGLE_APP_ID`.
 
 ### Previews de Vercel
 
@@ -74,11 +74,11 @@ Si agregás un recurso externo nuevo (una fuente, un CDN), la CSP lo bloquea has
 | "Cancelaste el inicio de sesión" | No es un fallo: podés reintentar cuando quieras. |
 | `Error 400: origin_mismatch` (en la ventana de Google) | El origen desde el que abrís Folio no está en "Orígenes de JavaScript autorizados" del Client ID. Agregalo (con `https://`, sin barra final), guardá y esperá unos minutos. |
 | "No diste permiso para abrir ni guardar PDF en Drive" | La cuenta quedó conectada, pero no autorizaste `drive.file`. Volvé a conectar y aceptá el permiso. |
-| Error del Picker por la API key (`Error 400` o `API key not valid`) | La clave está mal copiada, no existe, o su restricción de referrer no incluye el dominio actual. Revisá `VITE_GOOGLE_API_KEY` y redeployá. |
+| Error del Picker por la API key (`Error 400` o `API key not valid`) | La clave está mal copiada, no existe, o su restricción de referrer no incluye el dominio actual. Revisá `VGOOGLE_API_KEY` y redeployá. |
 | `403 access_not_configured` o "API has not been used in project" | La API no está habilitada en ese proyecto. Habilitá **Google Drive API** y **Google Picker API** y reintentá. |
 | "Tu sesión con Google venció" | Volvé a iniciar sesión. Es normal tras un tiempo sin uso. |
 | "Sin conexión a internet" | Folio sigue funcionando local. Reintentá al volver la conexión. |
-| "El inicio de sesión con Google aún no está configurado" | Falta `VITE_GOOGLE_CLIENT_ID` en Vercel. Cargala en Production y Preview y redeployá. |
+| "El inicio de sesión con Google aún no está configurado" | Falta `VGOOGLE_CLIENT_ID` en Vercel. Cargala en Production y Preview y redeployá. |
 | El login funciona en producción pero no en un preview | Ver "Previews de Vercel" arriba. |
-| Cambié una variable y no pasa nada | Las variables `VITE_` se incrustan en el build: redeployá. |
+| Cambié una variable y no pasa nada | Las variables `VGOOGLE_` se incrustan en el build: redeployá. |
 | Errores `Refused to ...` en la consola | La CSP bloquea un recurso externo nuevo. Sumalo en `vercel.json` (ver sección 5). |

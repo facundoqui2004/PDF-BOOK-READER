@@ -97,7 +97,7 @@ const GoogleDriveSyncContext =
 const AUTO_SYNC_DEBOUNCE_MS = 4500;
 const PROACTIVE_RENEW_BEFORE_EXPIRY_MS = 4 * 60_000;
 const NOT_CONFIGURED_MESSAGE =
-  'Falta configurar VITE_GOOGLE_CLIENT_ID en las variables de entorno de Vercel o .env.';
+  'Falta configurar VGOOGLE_CLIENT_ID en las variables de entorno de Vercel o .env.';
 const OFFLINE_MESSAGE = 'Sin conexión a internet para sincronizar con Google.';
 const REVOKE_WARNING = `Cerramos la sesión en ${BRAND.name}, pero no pudimos revocar el permiso en Google (sin conexión o sesión vencida). Podés quitarlo en https://myaccount.google.com/permissions.`;
 
@@ -595,7 +595,7 @@ export function GoogleDriveSyncProvider({ children }: { children: ReactNode }) {
   const pickFromDrive = useCallback(async (): Promise<DrivePickedFile[]> => {
     if (!clientId || !apiKey || !appId) {
       toast.error(
-        'Abrir desde Drive no está configurado en este despliegue (faltan VITE_GOOGLE_CLIENT_ID, VITE_GOOGLE_API_KEY o VITE_GOOGLE_APP_ID).',
+        'Abrir desde Drive no está configurado en este despliegue (faltan VGOOGLE_CLIENT_ID o VGOOGLE_API_KEY).',
       );
       return [];
     }

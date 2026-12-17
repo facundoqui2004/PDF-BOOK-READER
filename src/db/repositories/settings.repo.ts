@@ -9,21 +9,21 @@ import {
 const SETTINGS_ID = 'app-settings' as const;
 
 export function getGoogleClientId(): string {
-  return (
-    import.meta.env.VGOOGLE_CLIENT_ID ||
-    import.meta.env.VITE_GOOGLE_CLIENT_ID ||
-    ''
-  ).trim();
+  return (import.meta.env.VGOOGLE_CLIENT_ID || '').trim();
 }
 
 /** API key de navegador para Google Picker (restringida por referrer y a Picker API). */
 export function getGoogleApiKey(): string {
-  return (import.meta.env.VITE_GOOGLE_API_KEY || '').trim();
+  return (import.meta.env.VGOOGLE_API_KEY || '').trim();
 }
 
-/** Número del proyecto de Google Cloud (App ID del Picker). */
+/**
+ * Número del proyecto de Google Cloud (App ID del Picker). Si no se configura,
+ * se toma del Client ID, que empieza con ese número ("123456-abc.apps...").
+ */
 export function getGoogleAppId(): string {
-  return (import.meta.env.VITE_GOOGLE_APP_ID || '').trim();
+  const configured = (import.meta.env.VGOOGLE_APP_ID || '').trim();
+  return configured || (/^(\d+)-/.exec(getGoogleClientId())?.[1] ?? '');
 }
 
 export const settingsRepo = {

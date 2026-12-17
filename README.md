@@ -6,7 +6,7 @@
 - Subrayá con etiquetas por color, agregá notas, traducí y exportá tus apuntes a Markdown o a Google Docs.
 - Todo queda en tu navegador (PWA sin backend, funciona offline) y, si querés, se sincroniza con tu Google Drive.
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Ffacundoqui2004%2FPDF-BOOK-READER&env=VITE_GOOGLE_CLIENT_ID,VITE_GOOGLE_API_KEY,VITE_GOOGLE_APP_ID&envDescription=Variables%20opcionales%20para%20sincronizar%20con%20Google%20Drive%3A%20Client%20ID%2C%20API%20key%20de%20Picker%20y%20n%C3%BAmero%20de%20proyecto.%20Sin%20ellas%20Folio%20funciona%20100%25%20local)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Ffacundoqui2004%2FPDF-BOOK-READER&env=VGOOGLE_CLIENT_ID,VGOOGLE_API_KEY&envDescription=Variables%20opcionales%20para%20sincronizar%20con%20Google%20Drive%3A%20Client%20ID%20y%20API%20key%20de%20Picker.%20Sin%20ellas%20Folio%20funciona%20100%25%20local)
 
 ---
 
@@ -167,7 +167,7 @@ npm install
 
 # 3. (Opcional) Configurar variables de entorno para Google Drive
 cp .env.example .env
-# Editá .env: VITE_GOOGLE_CLIENT_ID, VITE_GOOGLE_API_KEY y VITE_GOOGLE_APP_ID.
+# Editá .env: VGOOGLE_CLIENT_ID y VGOOGLE_API_KEY.
 # Sin ellas la app funciona 100% local (sin sincronización).
 
 # 4. Iniciar servidor de desarrollo
@@ -191,9 +191,9 @@ Variables de entorno (todas opcionales; sin ellas Folio funciona local):
 
 | Variable | Uso |
 | --- | --- |
-| `VITE_GOOGLE_CLIENT_ID` | ID de cliente OAuth 2.0 (aplicación web) para iniciar sesión |
-| `VITE_GOOGLE_API_KEY` | Clave de API para Google Picker |
-| `VITE_GOOGLE_APP_ID` | Número de proyecto de Google Cloud |
+| `VGOOGLE_CLIENT_ID` | ID de cliente OAuth 2.0 (aplicación web) para iniciar sesión |
+| `VGOOGLE_API_KEY` | Clave de API para Google Picker |
+| `VGOOGLE_APP_ID` | Opcional. Número de proyecto de Google Cloud; si falta, se toma del Client ID |
 
 Rutas de la app: `/` (inicio público), `/biblioteca`, `/privacidad` (alias `/privacy`) y `/terminos` (alias `/terms`).
 

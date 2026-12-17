@@ -38,7 +38,7 @@ const GOOGLE_AUTH_MESSAGES: Record<GoogleAuthErrorCode, string> = {
   offline:
     'Sin conexión a internet. Conectate y probá de nuevo.',
   not_configured:
-    'El inicio de sesión con Google aún no está configurado en el despliegue (falta VITE_GOOGLE_CLIENT_ID en Vercel/.env).',
+    'El inicio de sesión con Google aún no está configurado en el despliegue (falta VGOOGLE_CLIENT_ID en Vercel/.env).',
   drive_denied:
     'No diste permiso para abrir ni guardar PDF en Drive. Tu cuenta quedó conectada, pero Folio no puede usar Drive hasta que lo autorices.',
   expired:

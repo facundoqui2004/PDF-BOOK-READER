@@ -91,7 +91,7 @@ function seoFiles(): Plugin {
 }
 
 export default defineConfig({
-  envPrefix: ['VITE_', 'VGOOGLE_'],
+  envPrefix: 'VGOOGLE_',
   plugins: [
     react(),
     tailwindcss(),
