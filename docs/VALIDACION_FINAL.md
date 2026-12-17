@@ -20,6 +20,7 @@
 | 12 | Lighthouse en celular: categoría Buenas prácticas >= 90 | OK local: 100 en las mismas páginas |
 | 13 | Instalabilidad PWA: DevTools > Application > Manifest sin errores y con opción de instalar. (Las versiones nuevas de Lighthouse ya no tienen categoría PWA; no usar esa categoría como criterio.) | OK local: manifest sin errores y abre sin conexión. Falta instalarla en un celular |
 | 14 | Consola del navegador sin errores en inicio, biblioteca, lector y login (los avisos de terceros se anotan aparte) | OK local sin login (GIS y Picker reales cargan sin bloqueos de la CSP). Falta con login real y Picker abierto |
+| 15 | Exportar apuntes a Google Docs: se crea el documento con títulos, citas, notas y capturas | Simulado (se crea en la carpeta de Folio, con títulos, citas, notas y capturas en el contenido enviado). Falta ver la conversión real de Google |
 
 ## Solo lo puede hacer el dueño
 

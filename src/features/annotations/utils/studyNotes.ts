@@ -18,23 +18,30 @@ function formatNote(note: string): string {
   return `> **Nota:** ${lines.join('\n> ')}`;
 }
 
+export interface NoteBlock {
+  /** Id of the highlight the block comes from. */
+  id: string;
+  pageNumber: number;
+  markdown: string;
+}
+
 /**
- * Converts highlights (already in reading order) to Markdown. Each label's
- * role decides the output: headings, plain text, quoted examples or key points.
- * Captures are embedded from `images` (data URLs by highlight id), so the file
- * needs no attachments; without it they show a short placeholder.
+ * One Markdown block per highlight, in reading order. Each label's role decides
+ * the output: headings, plain text, quoted examples or key points. Captures are
+ * embedded from `images` (data URLs by highlight id); without it they show a
+ * short placeholder.
  */
-export function highlightsToMarkdown(
-  title: string,
+export function buildNoteBlocks(
   highlights: HighlightRecord[],
   labels: HighlightLabels,
   images?: Map<string, string>,
-): string {
-  const blocks = highlights.map((h) => {
+): NoteBlock[] {
+  return highlights.map((h) => {
     if (isCapture(h)) {
       const src = images?.get(h.id) ?? 'imagen-incluida-al-exportar';
       const image = `![Captura de la página ${h.pageNumber}](${src})\n\n*(p. ${h.pageNumber})*`;
-      return h.note ? `${image}\n\n${formatNote(h.note)}` : image;
+      const markdown = h.note ? `${image}\n\n${formatNote(h.note)}` : image;
+      return { id: h.id, pageNumber: h.pageNumber, markdown };
     }
     const { name, role } = getHighlightLabel(labels, h.color);
     const text = escapeMarkdown(h.selectedText);
@@ -49,9 +56,21 @@ export function highlightsToMarkdown(
       key: `**${label}:** ${text} ${page}`,
     };
     const block = formatted[role];
-    return h.note ? `${block}\n\n${formatNote(h.note)}` : block;
+    const markdown = h.note ? `${block}\n\n${formatNote(h.note)}` : block;
+    return { id: h.id, pageNumber: h.pageNumber, markdown };
   });
+}
 
+/** Full Markdown document of the highlights (see `buildNoteBlocks`). */
+export function highlightsToMarkdown(
+  title: string,
+  highlights: HighlightRecord[],
+  labels: HighlightLabels,
+  images?: Map<string, string>,
+): string {
+  const blocks = buildNoteBlocks(highlights, labels, images).map(
+    (block) => block.markdown,
+  );
   return `${[`*Subrayados de ${escapeMarkdown(title)}*`, ...blocks].join('\n\n')}\n`;
 }
 
@@ -59,14 +78,14 @@ const ROLE_HINTS: Record<HighlightRole, string> = {
   heading1: 'título principal: abre una sección del resumen',
   heading2: 'subtítulo: abre una subsección',
   text: 'contenido a explicar',
-  example: 'ejemplo: úsalo para ilustrar la idea más cercana',
+  example: 'ejemplo: usalo para ilustrar la idea más cercana',
   key: 'dato clave: no puede faltar en el resumen',
 };
 
 const LENGTH_HINTS: Record<SummaryLength, string> = {
-  short: 'Sé breve: solo las ideas centrales, en media página como máximo.',
+  short: 'Resumí solo las ideas centrales, en media página como máximo.',
   medium: 'Extensión media: todas las ideas subrayadas, sin repetir.',
-  long: 'Sé detallado: desarrolla cada idea subrayada y explica cómo se relacionan.',
+  long: 'Hacé un resumen detallado: desarrollá cada idea subrayada y explicá cómo se relacionan.',
 };
 
 /** Prompt ready to paste into a Claude chat. */
@@ -87,7 +106,7 @@ export function buildSummaryPrompt(
   });
   if (highlights.some(isCapture)) {
     legend.push(
-      '- Captura: imagen del PDF que no se incluye aquí; usa solo lo que diga mi nota',
+      '- Captura: imagen del PDF que no se incluye aquí; usá solo lo que diga mi nota',
     );
   }
   const items = highlights.map((h) => {
@@ -103,11 +122,11 @@ Cada subrayado tiene una etiqueta que indica su papel:
 ${legend.join('\n')}
 
 Reglas:
-- Basate solo en los subrayados y en mis notas. Si algo queda incompleto o ambiguo, dilo en lugar de inventarlo.
-- Organiza el resumen con los encabezados subrayados, en el orden del documento.
-- Indica la página de cada idea, por ejemplo (p. 3).
+- Basate solo en los subrayados y en mis notas. Si algo queda incompleto o ambiguo, decilo en lugar de inventarlo.
+- Organizá el resumen con los encabezados subrayados, en el orden del documento.
+- Indicá la página de cada idea, por ejemplo (p. 3).
 - ${LENGTH_HINTS[length]}
-- Escribí en el idioma de los subrayados. Responde solo con el resumen, en Markdown.
+- Escribí en el idioma de los subrayados. Respondé solo con el resumen, en Markdown.
 
 <subrayados>
 ${items.join('\n')}

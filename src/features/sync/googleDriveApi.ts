@@ -344,6 +344,69 @@ export async function uploadDriveFile(
   return created.id;
 }
 
+const GOOGLE_DOC_MIME = 'application/vnd.google-apps.document';
+/** Límite de Drive para uploadType=multipart es 5 MB; usamos 4 MB como umbral de "demasiado grande". */
+const GOOGLE_DOC_SIZE_HINT_BYTES = 4 * 1024 * 1024;
+const TOO_MANY_IMAGES_MESSAGE =
+  'El documento es demasiado grande para Google Docs (probablemente hay demasiadas capturas). Descargá el .md en su lugar.';
+
+/**
+ * Crea un Google Doc nuevo a partir de HTML: Drive convierte el HTML al formato de Docs.
+ * Usa multipart igual que uploadDriveFile. Un 401 se lanza antes de crear el archivo,
+ * así que reintentar con otro token es seguro (no duplica el documento).
+ */
+export async function createGoogleDoc(
+  token: string,
+  options: { title: string; html: string; parentId: string },
+): Promise<{ id: string; url: string }> {
+  const name = options.title.trim() || BRAND.name;
+  const metadata = {
+    name,
+    mimeType: GOOGLE_DOC_MIME,
+    parents: [options.parentId],
+  };
+
+  const content = new Blob([options.html], {
+    type: 'text/html;charset=UTF-8',
+  });
+
+  const form = new FormData();
+  form.append(
+    'metadata',
+    new Blob([JSON.stringify(metadata)], { type: 'application/json' }),
+  );
+  form.append('file', content, `${name}.html`);
+
+  const res = await driveFetch(
+    `${DRIVE_UPLOAD_BASE}/files?uploadType=multipart&fields=id,webViewLink`,
+    token,
+    {
+      method: 'POST',
+      body: form,
+    },
+  );
+
+  if (!res.ok) {
+    if (
+      res.status === 413 ||
+      (res.status === 400 && content.size > GOOGLE_DOC_SIZE_HINT_BYTES)
+    ) {
+      throw new Error(TOO_MANY_IMAGES_MESSAGE);
+    }
+    throw new Error(
+      `No se pudo crear el documento en Google Docs (HTTP ${res.status}).`,
+    );
+  }
+
+  const created = (await res.json()) as { id: string; webViewLink?: string };
+  return {
+    id: created.id,
+    url:
+      created.webViewLink ??
+      `https://docs.google.com/document/d/${encodeURIComponent(created.id)}/edit`,
+  };
+}
+
 export async function deleteDriveFile(
   token: string,
   fileId: string,

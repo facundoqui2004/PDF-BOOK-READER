@@ -151,7 +151,7 @@ export function AnnotationsSidebar({
         {(
           [
             ['highlights', 'Subrayados'],
-            ['study', 'Markdown y resumen'],
+            ['study', 'Apuntes y resumen'],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -179,6 +179,7 @@ export function AnnotationsSidebar({
             document={document}
             highlights={highlights}
             labels={labels}
+            onNavigateToHighlight={onNavigateToHighlight}
           />
         )
       ) : (

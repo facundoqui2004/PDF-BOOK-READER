@@ -3,7 +3,7 @@
 **Leé, subrayá y estudiá tus PDF desde tu Google Drive**
 
 - Leé PDF largos sin demoras, con vista continua, guía línea por línea y lectura en voz alta.
-- Subrayá con etiquetas por color, agregá notas, traducí y exportá tus apuntes a Markdown.
+- Subrayá con etiquetas por color, agregá notas, traducí y exportá tus apuntes a Markdown o a Google Docs.
 - Todo queda en tu navegador (PWA sin backend, funciona offline) y, si querés, se sincroniza con tu Google Drive.
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Ffacundoqui2004%2FPDF-BOOK-READER&env=VITE_GOOGLE_CLIENT_ID,VITE_GOOGLE_API_KEY,VITE_GOOGLE_APP_ID&envDescription=Variables%20opcionales%20para%20sincronizar%20con%20Google%20Drive%3A%20Client%20ID%2C%20API%20key%20de%20Picker%20y%20n%C3%BAmero%20de%20proyecto.%20Sin%20ellas%20Folio%20funciona%20100%25%20local)
@@ -40,6 +40,7 @@
 ### 3. Subrayado y anotaciones (estilo Adobe Acrobat)
 - Menú flotante contextual al seleccionar texto con **6 etiquetas por color**: Encabezado 1 (rojo), Encabezado 2 (naranja), Texto (verde), Ejemplo (amarillo), Definición (celeste) e Importante (violeta). Se pueden renombrar y cambiar de función desde el panel lateral.
 - **Exportación a Markdown (`.md`)**: cada etiqueta se convierte según su función (`#`, `##`, texto, cita o dato clave), con página y notas, en orden de lectura.
+- **Vista previa con formato**, **copiar con formato** y **exportar a Google Docs**: el documento de Docs se crea en tu Drive con títulos, citas, notas y capturas, usando el permiso `drive.file`.
 - **Captura de imágenes**: con el botón de recorte (o la tecla `C`) arrastrás un recuadro sobre una figura, tabla o fórmula y queda incrustada en el `.md`, en su lugar del orden de lectura y con nota opcional. El archivo no necesita adjuntos.
 - **Resumen con Claude**: *Copiar para Claude* prepara los subrayados etiquetados para pegarlos en tu chat; la respuesta se guarda junto al PDF y se descarga en `.md`.
 - Notas y comentarios vinculados a cualquier fragmento subrayado (con atajo `Ctrl + Enter` para guardar).

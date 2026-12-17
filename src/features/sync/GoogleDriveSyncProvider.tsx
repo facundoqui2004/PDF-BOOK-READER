@@ -32,7 +32,9 @@ import {
   revokeGoogleAccess,
 } from './googleAuth';
 import {
+  createGoogleDoc,
   fetchGoogleUserProfile,
+  findOrCreateFolder,
   getDriveFileMeta,
 } from './googleDriveApi';
 import {
@@ -77,6 +79,12 @@ export interface GoogleDriveSyncContextValue {
   refreshConfig: () => Promise<void>;
   /** Abre el selector de Google Drive y devuelve los PDF elegidos ya descargados. */
   pickFromDrive: () => Promise<DrivePickedFile[]>;
+  /**
+   * Crea un Google Doc con el HTML dado en la carpeta de Folio de Drive.
+   * Devuelve la URL del documento, o null si no se pudo (muestra el error por toast).
+   * No muestra toast de éxito: lo muestra quien llama.
+   */
+  exportToGoogleDocs: (doc: { title: string; html: string }) => Promise<string | null>;
   /** Cierra sesión y borra de este dispositivo los documentos que vinieron de Drive. Devuelve cuántos. */
   disconnectAndClearDriveData: () => Promise<number>;
   /** Revoca el token y borra toda la base local (recarga la app). */
@@ -675,6 +683,68 @@ export function GoogleDriveSyncProvider({ children }: { children: ReactNode }) {
     withDriveRetry,
   ]);
 
+  const exportToGoogleDocs = useCallback(
+    async (doc: { title: string; html: string }): Promise<string | null> => {
+      if (!clientId) {
+        toast.error(NOT_CONFIGURED_MESSAGE);
+        return null;
+      }
+      if (!navigator.onLine) {
+        toast.error(OFFLINE_MESSAGE);
+        return null;
+      }
+
+      let token: string | null;
+      try {
+        token = await acquireDriveToken(true);
+      } catch (err) {
+        if (isGoogleAuthError(err, 'cancelled')) {
+          toast.info('Cancelaste la conexión con Google.');
+        } else if (isGoogleAuthError(err, 'offline')) {
+          toast.error(OFFLINE_MESSAGE);
+        } else {
+          toast.error(
+            errorMessage(err, 'No se pudo conectar con Google Drive. Probá de nuevo.'),
+          );
+        }
+        return null;
+      }
+      if (!token) return null;
+
+      const box = { token };
+      const folderName = cloudSyncRef.current.folderName || BRAND.driveFolderName;
+      setProgressMessage('Creando documento en Google Docs...');
+      try {
+        // Reintentar es seguro: un 401 ocurre antes de crear el documento.
+        const created = await withDriveRetry(box, async (t) => {
+          const rootFolderId = await findOrCreateFolder(t, folderName);
+          return createGoogleDoc(t, {
+            title: doc.title,
+            html: doc.html,
+            parentId: rootFolderId,
+          });
+        });
+        return created.url;
+      } catch (err) {
+        if (isGoogleAuthError(err, 'expired')) {
+          clearCachedGoogleToken();
+          refreshAuthState();
+          toast.error('Tu sesión de Google venció. Volvé a intentarlo para conectarte de nuevo.');
+        } else if (isGoogleAuthError(err, 'offline')) {
+          toast.error(OFFLINE_MESSAGE);
+        } else {
+          toast.error(
+            errorMessage(err, 'No se pudo exportar a Google Docs. Probá de nuevo.'),
+          );
+        }
+        return null;
+      } finally {
+        setProgressMessage(null);
+      }
+    },
+    [clientId, acquireDriveToken, withDriveRetry, refreshAuthState],
+  );
+
   // Renovación proactiva antes de que venza el token, mientras la app está abierta
   useEffect(() => {
     if (!clientId || !isSignedIn) return;
@@ -771,6 +841,7 @@ export function GoogleDriveSyncProvider({ children }: { children: ReactNode }) {
         signOut,
         refreshConfig,
         pickFromDrive,
+        exportToGoogleDocs,
         disconnectAndClearDriveData,
         clearAllData,
       }}

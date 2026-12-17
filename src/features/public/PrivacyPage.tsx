@@ -116,6 +116,11 @@ function PrivacyEs() {
             <strong>En tu Drive</strong>: si activás la sincronización, dentro
             de la carpeta «{BRAND.driveFolderName}» de tu cuenta.
           </li>
+          <li>
+            Si exportás tus apuntes a Google Docs, {BRAND.name} crea un documento
+            nuevo en tu Drive, en la carpeta «{BRAND.driveFolderName}», con tus
+            subrayados, notas y capturas.
+          </li>
         </List>
         <p>
           {BRAND.name} no tiene servidor propio donde guardar tus datos. No
@@ -318,6 +323,11 @@ function PrivacyEn() {
           <li>
             <strong>In your Drive</strong>: if you turn on sync, inside the
             folder «{BRAND.driveFolderName}» in your account.
+          </li>
+          <li>
+            If you export your notes to Google Docs, {BRAND.name} creates a new
+            document in your Drive, in the folder «{BRAND.driveFolderName}», with
+            your highlights, notes and captures.
           </li>
         </List>
         <p>
